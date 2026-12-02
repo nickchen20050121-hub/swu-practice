@@ -1024,8 +1024,30 @@
         return st.op;
     }
   }
+  if (SWU.addStrings) {
+    SWU.addStrings('zh', { logFxReady: '{0} 重整了（轉正）', logFxExhaust: '{0} 被橫置' });
+    SWU.addStrings('en', { logFxReady: '{0} is readied', logFxExhaust: '{0} is exhausted' });
+  }
   const HARMFUL = { damage: true, defeat: true, exhaust: true, bounce: true, capture: true };
+  // 「You may …」：目標是固定的（這個單位／那個單位／每個／基地），不會跳出選目標的畫面，
+  // 所以先問要不要發動（玩家按「否」＝不發動；AI 用 mayFx 判斷划不划算）
   async function resolve(ctx, st, tspec) {
+    const r = await resolve0(ctx, st, tspec);
+    const t = tspec || st.target;
+    if (!st.optional || st.noMayAsk || PICKS(t) || !r.length) return r;
+    return (await mayAsk(ctx, st, r)) ? r : [];
+  }
+  async function mayAsk(ctx, st, targets) {
+    const g = ctx.g;
+    const n = typeof st.n === 'number' ? st.n : st.n && typeof st.n === 'object' ? amt(ctx, st.n) : null;
+    const names = (targets || []).map((x) => (x.base != null ? SWU.t('baseOf', g.P(x.base).name) : x.card ? (SWU.cardName ? SWU.cardName(x.card) : x.card.n) : '')).filter(Boolean);
+    const what = describe(st, ctx) + (names.length && names.length <= 3 ? ' → ' + names.join('、') : '');
+    const harm = !!HARMFUL[st.op] || (st.op === 'buff' && (st.p < 0 || st.h < 0)) || (st.op === 'token' && st.name === 'Weakness') || ['divide', 'indirect', 'mill'].includes(st.op);
+    const mayFx = { op: st.op, n, harm, name: st.name, who: st.who, targets: (targets || []).map((x) => (x.base != null ? { base: x.base } : { uid: x.uid })) };
+    return g.yesno(ctx.p, `${ctx.card.n}：${L('要發動嗎？', 'use this?')} ${what}`, { card: ctx.card.key, mayFx });
+  }
+  GFX.mayAsk = mayAsk;
+  async function resolve0(ctx, st, tspec) {
     const g = ctx.g;
     const p = ctx.p;
     const t = tspec || st.target;
@@ -1112,6 +1134,7 @@
     }
   }
   GFX.runSteps = runSteps;
+  const MAY_NOTARGET = { divide: true, divHeal: true, divToken: true, indirect: true, mill: true, force: true };
   const PICKS = (t) => t && !['self', 'attached', 'prev', 'defender', 'attacker', 'played', 'base', 'each'].includes(t.sel);
   async function ask(ctx, st, text) {
     if (!st.optional) return true;
@@ -1124,6 +1147,7 @@
     const p = ctx.p;
     const P = g.P(p);
     const who = st.who === 'opp' ? 1 - p : p;
+    if (st.optional && !st.upTo && MAY_NOTARGET[st.op] && !(await mayAsk(ctx, st, st.op === 'mill' || st.op === 'force' ? [] : null))) return false;
     switch (st.op) {
       case 'indirect': {
         const n = amt(ctx, st.n);
@@ -1260,7 +1284,11 @@
       case 'exhaust':
       case 'ready': {
         const ts = await resolve(ctx, st);
-        for (const x of ts) if (x.base == null) x.exhausted = st.op === 'exhaust';
+        for (const x of ts)
+          if (x.base == null) {
+            x.exhausted = st.op === 'exhaust';
+            g.log(st.op === 'exhaust' ? 'logFxExhaust' : 'logFxReady', x.card.n);
+          }
         ctx.prev = ts;
         return ts.length > 0;
       }
@@ -1349,7 +1377,7 @@
         g.pay(p, st.n);
         return true;
       case 'attack': {
-        const ts = await resolve(ctx, { ...st, optional: true });
+        const ts = await resolve(ctx, { ...st, optional: true, noMayAsk: !st.optional });
         const a = ts[0];
         if (!a || a.base != null) return false;
         if (st.exhaustedOk) a.exhausted = false;
