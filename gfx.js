@@ -1024,6 +1024,10 @@
         return st.op;
     }
   }
+  if (SWU.addStrings) {
+    SWU.addStrings('zh', { logFxReady: '{0} 重整了（轉正）', logFxExhaust: '{0} 被橫置' });
+    SWU.addStrings('en', { logFxReady: '{0} is readied', logFxExhaust: '{0} is exhausted' });
+  }
   const HARMFUL = { damage: true, defeat: true, exhaust: true, bounce: true, capture: true };
   // 「You may …」：目標是固定的（這個單位／那個單位／每個／基地），不會跳出選目標的畫面，
   // 所以先問要不要發動（玩家按「否」＝不發動；AI 用 mayFx 判斷划不划算）
@@ -1280,7 +1284,11 @@
       case 'exhaust':
       case 'ready': {
         const ts = await resolve(ctx, st);
-        for (const x of ts) if (x.base == null) x.exhausted = st.op === 'exhaust';
+        for (const x of ts)
+          if (x.base == null) {
+            x.exhausted = st.op === 'exhaust';
+            g.log(st.op === 'exhaust' ? 'logFxExhaust' : 'logFxReady', x.card.n);
+          }
         ctx.prev = ts;
         return ts.length > 0;
       }
