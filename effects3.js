@@ -94,6 +94,21 @@
   const passive = (key, side = 'card') => def(key, side, {});
 
   // ===================== 第 1 批 =====================
+  // 總有更大的魚：要打出的生物單位費用「最多比被擊敗的單位高 3」（預先判讀版漏了這個上限）
+  def('Always a Bigger Fish', 'card', {
+    async event(g, p, inst) {
+      const t = await g.pickUnit(p, L('總有更大的魚：擊敗一個友方生物單位', 'Always a Bigger Fish: defeat a friendly Creature unit'), (x) => x.ctrl === p && g.hasTrait(x, 'CREATURE'), {});
+      if (!t) return;
+      const max = (t.card.c || 0) + 3;
+      await g.defeat(t, { self: true });
+      if (g.findUnit(t.uid)) return;
+      const P = g.P(p);
+      const cands = P.hand.filter((c) => c.card.t === 'Unit' && (c.card.tr || []).some((x) => String(x).toUpperCase() === 'CREATURE') && (c.card.c || 0) <= max);
+      if (!cands.length) return;
+      const pick = await g.pickCards(p, L(`總有更大的魚：可以從手牌免費打出一個費用 ${max} 以下的生物單位`, `Always a Bigger Fish: play a Creature unit that costs ${max} or less from your hand for free`), cands, 0, 1);
+      if (pick.length) await g.playCard(p, pick[0].uid, 'hand', { free: true });
+    },
+  });
   def('Allegiant General Pryde | Ruthless and Loyal', 'card', {
     extend: true,
     async onEvent(g, self, ev) {
