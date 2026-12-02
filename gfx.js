@@ -1043,7 +1043,7 @@
     const g = ctx.g;
     const n = typeof st.n === 'number' ? st.n : st.n && typeof st.n === 'object' ? amt(ctx, st.n) : null;
     const names = (targets || []).map((x) => (x.base != null ? SWU.t('baseOf', g.P(x.base).name) : x.card ? (SWU.cardName ? SWU.cardName(x.card) : x.card.n) : '')).filter(Boolean);
-    const what = describe(st, ctx) + (names.length && names.length <= 3 ? ' → ' + names.join('、') : '');
+    const what = describe(st, ctx) + (ctx.nextDesc ? L('，然後', ', then ') + ctx.nextDesc : '') + (names.length && names.length <= 3 ? ' → ' + names.join('、') : '');
     const harm = !!HARMFUL[st.op] || (st.op === 'buff' && (st.p < 0 || st.h < 0)) || (st.op === 'token' && st.name === 'Weakness') || ['divide', 'indirect', 'mill'].includes(st.op);
     const mayFx = { op: st.op, n, harm, name: st.name, who: st.who, targets: (targets || []).map((x) => (x.base != null ? { base: x.base } : { uid: x.uid })) };
     return g.yesno(ctx.p, `${ctx.card.n}：${L('要發動嗎？', 'use this?')} ${what}`, { card: ctx.card.key, mayFx });
@@ -1085,6 +1085,12 @@
     const prompt = `${ctx.card.n}：${describe(st, ctx)}`;
     const harm = !!HARMFUL[st.op] || (st.op === 'buff' && (st.p < 0 || st.h < 0)) || (st.op === 'token' && st.name === 'Weakness');
     const picks = [];
+    // 玩家：「You may」選目標的效果，先問要不要發動，按「是」再選目標
+    let forced = false;
+    if (st.optional && !st.noMayAsk && t.sel === 'choose' && (pool.length || bases.length) && g.io[p] && g.io[p].isHuman) {
+      if (!(await mayAsk(ctx, st, []))) return [];
+      forced = true;
+    }
     const count = t.sel === 'upTo' ? t.count || 1 : 1;
     for (let i = 0; i < count; i++) {
       const sv = (u) => (t.sumKey === 'power' ? g.power(u) : t.sumKey === 'remaining' ? g.remaining(u) : u.card.c || 0);
@@ -1092,7 +1098,7 @@
       const units = pool.filter((u) => !picks.includes(u) && (t.sumMax == null || sv(u) <= t.sumMax - used));
       const bs = bases.filter((b) => !picks.some((x) => x.base === b));
       if (!units.length && !bs.length) break;
-      const optional = st.optional || t.sel === 'upTo' ? !(t.exact && i < count) || st.optional : false;
+      const optional = forced ? false : st.optional || t.sel === 'upTo' ? !(t.exact && i < count) || st.optional : false;
       const r = await g.pickTarget(p, prompt + (count > 1 && count < 20 ? ` (${i + 1}/${count})` : count >= 20 ? L(`（已選 ${i}，可按略過結束）`, ` (${i} chosen, skip to finish)`) : '') + (t.sumMax != null ? L(`［總${t.sumKey === 'power' ? '戰力' : '費用'} ${t.sumMax} 以內，已用 ${used}］`, ` [total ${t.sumKey || 'cost'} ≤ ${t.sumMax}, used ${used}]`) : ''), { units, bases: bs, optional: optional || (t.sel === 'upTo' && !t.exact), ctx: { harm, card: ctx.card.key, op: st.op, n: typeof st.n === 'number' ? st.n : st.n && typeof st.n === 'object' ? amt(ctx, st.n) : null } });
       if (!r) break;
       picks.push(r.unit || { base: r.base });
@@ -1124,6 +1130,7 @@
       }
       if (st.alt && checkCond(ctx, st.alt.cond)) {
         const ok0 = ctx.ok;
+        ctx.nextDesc = '';
         ctx.ok = true;
         for (const x of st.alt.steps) {
           if (x.ifPrev && !ctx.ok) continue;
@@ -1132,6 +1139,7 @@
         if (!st.alt.steps.length) ctx.ok = ok0;
         continue;
       }
+      { const i = steps.indexOf(st); const nx = []; for (let j = i + 1; j < steps.length && steps[j].ifPrev; j++) nx.push(describe(steps[j], ctx)); ctx.nextDesc = nx.join(L('，', ', ')); }
       ctx.ok = !!(await runStep(ctx, st));
     }
   }
