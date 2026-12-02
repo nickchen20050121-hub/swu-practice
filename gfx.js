@@ -836,6 +836,8 @@
   const sideOk = (side, u, p) => side === 'any' || !side || (side === 'friendly' ? u.ctrl === p : u.ctrl !== p);
   function unitMatch(g, ctx, u, f = {}) {
     if (!f) return true;
+    // 事件卡沒有「這個單位」：「另一個單位」「同一區域」指的是上一步選的單位（例如 Let's Call It War、Watch This）
+    if ((f.notSelf || f.sameArena) && !ctx.self && ctx.card && ctx.card.t === 'Event') f = { ...f, notSelf: false, sameArena: false, notPrev: f.notPrev || f.notSelf, sameArenaPrev: f.sameArenaPrev || f.sameArena };
     if (f.notSelf && ctx.self && u.uid === ctx.self.uid) return false;
     if (f.costEqRevealed && !(ctx.revealed && ctx.revealed[0] && (u.card.c || 0) === (ctx.revealed[0].card.c || 0))) return false;
     if (f.nonLeader && g.isLeaderUnit(u)) return false;
