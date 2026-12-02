@@ -214,6 +214,66 @@
       1
     );
   };
+  // 分享連結：牌組壓成一段 base64url 字串，放在網址 #deck= 後面（開啟就能載入）
+  const b64enc = (s) => {
+    const bytes = new TextEncoder().encode(s);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const b64dec = (s) => {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    return new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
+  };
+  const codeId = (k) => {
+    const c = D.card(k);
+    return c && c.id ? c.id : k;
+  };
+  const fromCodeId = (x) => {
+    if (!x) return null;
+    const c = byPrinting(x) || D.card(x);
+    return c ? c.key : null;
+  };
+  D.toCode = (deck) =>
+    b64enc(
+      JSON.stringify({
+        v: 1,
+        n: deck.name || '',
+        l: codeId(deck.leader),
+        b: codeId(deck.base),
+        m: Object.entries(deck.main || {}).map(([k, n]) => [codeId(k), n]),
+        s: Object.entries(deck.side || {}).map(([k, n]) => [codeId(k), n]),
+      })
+    );
+  D.fromCode = (code) => {
+    let j;
+    try {
+      j = JSON.parse(b64dec(code));
+    } catch (e) {
+      return null;
+    }
+    if (!j || typeof j !== 'object') return null;
+    const deck = D.blank(j.n || 'Shared deck');
+    const warnings = [];
+    deck.leader = fromCodeId(j.l);
+    deck.base = fromCodeId(j.b);
+    if (j.l && !deck.leader) warnings.push(j.l);
+    if (j.b && !deck.base) warnings.push(j.b);
+    for (const [zone, arr] of [
+      ['main', j.m || []],
+      ['side', j.s || []],
+    ])
+      for (const [x, n] of arr) {
+        const k = fromCodeId(x);
+        if (!k) warnings.push(x);
+        else deck[zone][k] = (deck[zone][k] || 0) + (+n || 1);
+      }
+    return { deck, warnings };
+  };
+  D.shareUrl = (deck) => location.origin + location.pathname + '#deck=' + D.toCode(deck);
+
   // Melee.gg 牌表格式：Leaders / Base / Deck / Sideboard，每行「張數 | 卡名 | 副標」
   D.toMelee = (deck) => {
     const line = (k, n) => {
