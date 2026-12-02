@@ -200,7 +200,14 @@
   D.toSwudb = (deck) => {
     const id = (k) => {
       const c = D.card(k);
-      return c && c.id ? c.id.replace('-', '_') : k;
+      if (!c || !c.id) return k;
+      // 重印卡用最早那一版的主系列編號（Force Table／Karabast 只認原版，例如 Mos Eisley → JTL_030）
+      const ORDER = ['SOR', 'SHD', 'TWI', 'JTL', 'LOF', 'SEC', 'LAW', 'ASH', 'HMW', 'IC27'];
+      const main = (c.ids || [c.id]).filter((x) => { const [st, n] = x.split('-'); return ORDER.includes(st) && +n <= 264; });
+      main.sort((x, y) => ORDER.indexOf(x.split('-')[0]) - ORDER.indexOf(y.split('-')[0]) || +x.split('-')[1] - +y.split('-')[1]);
+      const pick = main[0] || c.id;
+      const [st, n] = pick.split('-');
+      return st + '_' + (/^\d+$/.test(n) ? n.padStart(3, '0') : n);
     };
     return JSON.stringify(
       {
