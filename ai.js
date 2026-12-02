@@ -738,6 +738,34 @@
     const dmg = me.base.damage || 0;
     return g.G.round <= 4 ? dmg >= 6 + g.G.round : dmg >= 14;
   };
+  // 卡上寫「You may …」的效果要不要發動：對敵人有害／對自己有利就發動；
+  // 對自己有害的（當作代價，例如「對這個單位造成 2 點傷害。如果你這麼做，抽一張牌」）只在不會害死自己時才付
+  H.mayFx = function (g, p, fx) {
+    const op = fx.op, n = fx.n || 0;
+    const ts = (fx.targets || []).map((x) => (x.base != null ? { base: x.base } : g.findUnit(x.uid))).filter(Boolean);
+    const good = { heal: 1, ready: 1, token: 1, buff: 1, takeControl: 1 };
+    let score = 0;
+    for (const x of ts) {
+      const mine = x.base != null ? x.base === p : x.ctrl === p;
+      const harm = fx.harm;
+      if (op === 'takeControl') { score += mine ? 0 : 3; continue; }
+      if (harm) {
+        if (!mine) { score += x.base != null ? 1 : 1 + (x.card.c || 0) * 0.2; continue; }
+        // 對自己：當作發動代價
+        if (x.base != null) score += (g.P(p).base.card.h || 30) - (g.P(p).base.damage || 0) - n > 8 ? 0.5 : -5;
+        else if (op === 'damage') score += g.remaining(x) > n ? 0.5 : -3;
+        else if (op === 'exhaust') score += 0.3;
+        else if (op === 'defeat') score += (x.card.c || 0) <= 3 ? 0.5 : -1;
+        else score -= 2;
+      } else if (good[op] || !harm) score += mine ? 1 : -2;
+    }
+    if (!ts.length) {
+      if (op === 'mill') return fx.who === 'opp';
+      if (op === 'divide' || op === 'indirect') return g.opp(p).units.length > 0 || op === 'indirect';
+      return true;
+    }
+    return score > 0;
+  };
   H.choose = function (g, p, req) {
     H._ldr = g.P(p).leader && g.P(p).leader.card.key;
     const opts = req.options;
@@ -752,6 +780,7 @@
         const big = hand.filter((c) => (c.card.c || 0) >= 6).length;
         return [early >= 2 && cheap >= 1 && big <= 3 ? 'no' : 'yes'];
       }
+      if (ctx.mayFx) return [H.mayFx(g, p, ctx.mayFx) ? 'yes' : 'no'];
       if (ctx.uid) {
         const u = g.findUnit(ctx.uid);
         if (u && /1 damage to|造成 1 點傷害|deal 2 to|造成 2 點傷害/.test(req.prompt) && g.remaining(u) <= 2) return ['no'];
