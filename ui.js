@@ -19,7 +19,8 @@
 
   SWU.addStrings('zh', {
     tabPlay: '對戰', tabBuild: '組牌器', tabSettings: '設定', tabHelp: '說明',
-    expFt: '匯出 Force Table', expFtHint: 'SWUDB JSON 格式，複製後到 Force Table 匯入牌組貼上', expKb: '匯出 Karabast', expKbHint: 'SWUDB JSON 格式，複製後到 Karabast 的牌組匯入貼上', expMelee: '匯出 Melee', expMeleeHint: 'Melee.gg 牌表文字格式（張數 | 卡名 | 副標），比賽報名貼牌表用', dimgBtn: '牌組圖片', dimgDownload: '下載圖片', dimgMaking: '正在產生圖片…', dimgDone: '已下載', dimgTextOnly: '已下載（有些卡圖讀不到，改用文字版）', dimgFail: '產生圖片失敗，請再試一次', lvName: '第 {0} 級', lv1: '照基本打法：先下費用合適的牌、挑好打的目標攻擊', lv2: '每一步都先預想結果，會推測你手上可能有什麼牌', lv3: '會把最好的幾個行動推演到回合結束再決定', lv4: '推演更多次，比較少被你的手牌嚇到或騙到', lv5: '從你的領袖、基地、出過的牌和比賽環境推測你的牌組，把最好的 12 個候選行動各推演 14 次，算利益也算風險（原本的最強）', lv6: '推演一路看到下一回合，每個行動都假設你手上有幾種不同的牌（想得更久）', lv7: '不作弊的最強：最好的 16 個行動各推演 28 次、看到下一回合，對你的手牌抽 2 種可能來比較，最怕被反打（想得最久）', lv8: '最高等級：想得和第 7 級一樣久，推演更準',
+    shareLink: '分享連結', shareLinkHint: '複製一個網址，開啟就會載入這副牌組（也可以當備份）', shareNeedLB: '先選好領袖和基地才能分享喔', sharedLoaded: '已載入分享的牌組：按「儲存」才會存進這台裝置', sharedBad: '這個牌組連結讀不出來', sharedWarn: '有 {0} 張卡找不到：{1}', confirmDelAsk: '確定要刪除「{0}」嗎？刪掉就救不回來了。\n（建議先按「🔗 分享連結」存一份備份）', expFtOpened: '已複製牌組並開啟 Force Table：在它的匯入牌組（SWUDB JSON）長按貼上', expKbOpened: '已複製牌組並開啟 Karabast：在它的牌組匯入長按貼上',
+    expFt: '匯出 Force Table', expFtHint: '複製 SWUDB JSON 並開新分頁到 Force Table，到它的匯入牌組貼上', expKb: '匯出 Karabast', expKbHint: 'SWUDB JSON 格式，複製後到 Karabast 的牌組匯入貼上', expMelee: '匯出 Melee', expMeleeHint: 'Melee.gg 牌表文字格式（張數 | 卡名 | 副標），比賽報名貼牌表用', dimgBtn: '牌組圖片', dimgDownload: '下載圖片', dimgMaking: '正在產生圖片…', dimgDone: '已下載', dimgTextOnly: '已下載（有些卡圖讀不到，改用文字版）', dimgFail: '產生圖片失敗，請再試一次', lvName: '第 {0} 級', lv1: '照基本打法：先下費用合適的牌、挑好打的目標攻擊', lv2: '每一步都先預想結果，會推測你手上可能有什麼牌', lv3: '會把最好的幾個行動推演到回合結束再決定', lv4: '推演更多次，比較少被你的手牌嚇到或騙到', lv5: '從你的領袖、基地、出過的牌和比賽環境推測你的牌組，把最好的 12 個候選行動各推演 14 次，算利益也算風險（原本的最強）', lv6: '推演一路看到下一回合，每個行動都假設你手上有幾種不同的牌（想得更久）', lv7: '不作弊的最強：最好的 16 個行動各推演 28 次、看到下一回合，對你的手牌抽 2 種可能來比較，最怕被反打（想得最久）', lv8: '最高等級：想得和第 7 級一樣久，推演更準',
     setSound: '音效', setVolume: '音量', setZoom: '滑鼠指到卡片時放大顯示（手機長按）', lbYuna: '由奈', lbAdd: '新增牌組', lbRandom: '隨機比賽牌組', lbPickHint: '從左邊點一副牌組', lbBack: '返回', lbTileHint: '點牌組可以看牌表，再選給你（P1）或由奈（P2）用。', lbMine: '我的牌組（{0}）', lbMeta: '🏆 比賽得名牌組（{0}）', lbVersus: '對戰', lbSwap: '交換牌組', lbSwapNo: '由奈是隨機牌組時不能交換', lbReset: '重置牌組', lbAiTitle: '由奈設定', lbLevel: '難度：', lbStyle: '打法：', ai_level_basic: '一般', ai_level_basic_d: '只看眼前最好的一步，適合剛熟悉牌組時練習', ai_level_full: '全力', ai_level_full_d: '預想每個行動的結果，並推測你的手牌', ai_style_default: '預設', ai_style_default_d: '依場面選擇最好的走法', ai_style_aggro: '侵略', ai_style_aggro_d: '專心攻擊你的基地', ai_style_control: '控制', ai_style_control_d: '先清場、保留手牌，打長期戰', lbHomeTitle: '要怎麼跟由奈練牌？', lbSingleDesc: '打一局，馬上開始', lbBo3Desc: '照比賽規則三戰兩勝，局間可以換備牌', lbBuildDesc: '組自己的牌組，或匯入 SWUDB 牌表', dl_ground: '地面單位', dl_space: '太空單位', dl_event: '事件', dl_upgrade: '升級', dl_other: '其他', dl_side: '備牌', dvAspects: '屬性', dvDraw: '主牌', dvP1: '選為 P1（你）', dvP2: '選為 P2（由奈）', dvEdit: '編輯', dvCopyEdit: '複製並編輯',
     lobbyTitle: '開一局練習', yourDeck: '你的牌組', yunaDeck: '由奈的牌組', start: '開始對戰', resume: '回到對局', newGame: '重新開局',
     needDecks: '先到組牌器建一副牌，或直接選一套 🏆 比賽牌組。', aiStatusOn: '由奈會用 Claude 思考（{0}）', aiStatusOff: '還沒設定 API 金鑰，由奈先用內建打法。到「設定」輸入金鑰就能變聰明。',
@@ -55,7 +56,8 @@
   });
   SWU.addStrings('en', {
     tabPlay: 'Play', tabBuild: 'Deck builder', tabSettings: 'Settings', tabHelp: 'Help',
-    expFt: 'Export Force Table', expFtHint: 'SWUDB JSON; paste it into Force Table deck import', expKb: 'Export Karabast', expKbHint: 'SWUDB JSON; paste it into Karabast deck import', expMelee: 'Export Melee', expMeleeHint: 'Melee.gg decklist text (count | name | subtitle) for tournament registration', dimgBtn: 'Deck image', dimgDownload: 'Download image', dimgMaking: 'Making image…', dimgDone: 'Downloaded', dimgTextOnly: 'Downloaded (some card art could not be loaded, used text instead)', dimgFail: 'Could not make the image, please try again', lvName: 'Level {0}', lv1: 'Solid basics: plays on curve and attacks good targets', lv2: 'Looks one step ahead and guesses what is in your hand', lv3: 'Plays out the best few actions to the end of the round before deciding', lv4: 'Plays out more rounds; harder to bluff', lv5: 'Reads your deck from your leader, base, played cards and the meta, plays out its 12 best candidates 14 times each and weighs gain against risk (the old strongest)', lv6: 'Plays out into the next round and tries several possible hands for you (thinks longer)', lv7: 'Strongest fair level: plays out its 16 best candidates 28 times each into the next round, samples 2 possible hands for you and plays safest against punishes (thinks the longest)', lv8: 'Top level: thinks as long as level 7, with more accurate playouts',
+    shareLink: 'Share link', shareLinkHint: 'Copy a link that loads this deck when opened (also a backup)', shareNeedLB: 'Pick a leader and base first', sharedLoaded: 'Shared deck loaded: press Save to keep it on this device', sharedBad: 'Could not read this deck link', sharedWarn: '{0} cards not found: {1}', confirmDelAsk: 'Delete "{0}"? This cannot be undone.\n(Tip: copy a Share link first as a backup)', expFtOpened: 'Deck copied and Force Table opened: paste it into its deck import (SWUDB JSON)', expKbOpened: 'Deck copied and Karabast opened: paste it into its deck import',
+    expFt: 'Export Force Table', expFtHint: 'Copies SWUDB JSON and opens Force Table in a new tab; paste it into its deck import', expKb: 'Export Karabast', expKbHint: 'SWUDB JSON; paste it into Karabast deck import', expMelee: 'Export Melee', expMeleeHint: 'Melee.gg decklist text (count | name | subtitle) for tournament registration', dimgBtn: 'Deck image', dimgDownload: 'Download image', dimgMaking: 'Making image…', dimgDone: 'Downloaded', dimgTextOnly: 'Downloaded (some card art could not be loaded, used text instead)', dimgFail: 'Could not make the image, please try again', lvName: 'Level {0}', lv1: 'Solid basics: plays on curve and attacks good targets', lv2: 'Looks one step ahead and guesses what is in your hand', lv3: 'Plays out the best few actions to the end of the round before deciding', lv4: 'Plays out more rounds; harder to bluff', lv5: 'Reads your deck from your leader, base, played cards and the meta, plays out its 12 best candidates 14 times each and weighs gain against risk (the old strongest)', lv6: 'Plays out into the next round and tries several possible hands for you (thinks longer)', lv7: 'Strongest fair level: plays out its 16 best candidates 28 times each into the next round, samples 2 possible hands for you and plays safest against punishes (thinks the longest)', lv8: 'Top level: thinks as long as level 7, with more accurate playouts',
     setSound: 'Sound effects', setVolume: 'Volume', setZoom: 'Enlarge cards on hover (long-press on phones)', lbYuna: 'Yuna', lbAdd: 'New deck', lbRandom: 'Random tournament deck', lbPickHint: 'Pick a deck on the left', lbBack: 'Back', lbTileHint: 'Click a deck to see its list, then pick it for you (P1) or Yuna (P2).', lbMine: 'My decks ({0})', lbMeta: '🏆 Tournament decks ({0})', lbVersus: 'Match-up', lbSwap: 'Swap decks', lbSwapNo: "Can't swap while Yuna uses a random deck", lbReset: 'Reset decks', lbAiTitle: 'Yuna settings', lbLevel: 'Difficulty:', lbStyle: 'Play style:', ai_level_basic: 'Normal', ai_level_basic_d: 'Takes the best move in front of her; good while learning a deck', ai_level_full: 'Full strength', ai_level_full_d: 'Looks ahead at each action and predicts your hand', ai_style_default: 'Default', ai_style_default_d: 'Picks the best line for the board', ai_style_aggro: 'Aggressive', ai_style_aggro_d: 'Focuses on hitting your base', ai_style_control: 'Control', ai_style_control_d: 'Clears the board, keeps cards, plays the long game', lbHomeTitle: 'How do you want to practice?', lbSingleDesc: 'One game, start right away', lbBo3Desc: 'Best of three with sideboarding between games', lbBuildDesc: 'Build your own deck or import from SWUDB', dl_ground: 'Ground units', dl_space: 'Space units', dl_event: 'Events', dl_upgrade: 'Upgrades', dl_other: 'Other', dl_side: 'Sideboard', dvAspects: 'Aspects', dvDraw: 'Draw deck', dvP1: 'Select P1 (you)', dvP2: 'Select P2 (Yuna)', dvEdit: 'Edit', dvCopyEdit: 'Copy & edit',
     lobbyTitle: 'Start a practice game', yourDeck: 'Your deck', yunaDeck: "Yuna's deck", start: 'Start game', resume: 'Back to game', newGame: 'New game',
     needDecks: 'Build a deck in the deck builder first, or pick a built-in 🏆 tournament deck.', aiStatusOn: 'Yuna thinks with Claude ({0})', aiStatusOff: 'No API key yet, so Yuna uses the built-in strategy. Add a key in Settings.',
@@ -1802,7 +1804,6 @@
     const sortL = (a) => a.sort((x, y) => (x[0].c || 0) - (y[0].c || 0) || x[0].n.localeCompare(y[0].n));
     const sec = (k, list) => (list.length ? h('div', { class: 'dl-sec' }, h('h4', {}, t('dl_' + k) + '（' + list.reduce((s, x) => s + x[1], 0) + '）'), h('ul', {}, ...sortL(list).map(line))) : null);
     const side = Object.entries(d.side || {}).map(([k, n]) => [SWU.Deck.card(k), n]).filter((x) => x[0]);
-    let delArmed = false;
     const pick = (key) => {
       S.lobby[key] = d.id;
       closeModal();
@@ -1812,7 +1813,7 @@
       h(
         'div',
         { class: 'dialog deckview' },
-        h('div', { class: 'dv-head' }, h('h3', {}, d.name), h('div', { class: 'dv-headbtns' }, h('button', { class: 'dimgbtn', onclick: () => openDeckImage(d) }, '🖼 ' + t('dimgBtn')), h('button', { class: 'ghost', 'aria-label': t('close'), onclick: closeModal }, '✕'))),
+        h('div', { class: 'dv-head' }, h('h3', {}, d.name), h('div', { class: 'dv-headbtns' }, d.leader && d.base ? h('button', { class: 'dimgbtn', title: t('shareLinkHint'), onclick: () => copyShareLink(d) }, '🔗') : null, h('button', { class: 'dimgbtn', onclick: () => openDeckImage(d) }, '🖼 ' + t('dimgBtn')), h('button', { class: 'ghost', 'aria-label': t('close'), onclick: closeModal }, '✕'))),
         h(
           'div',
           { class: 'dv-meta' },
@@ -1846,12 +1847,8 @@
                 'button',
                 {
                   class: 'danger',
-                  onclick: (e) => {
-                    if (!delArmed) {
-                      delArmed = true;
-                      e.target.textContent = t('confirmDel');
-                      return;
-                    }
+                  onclick: () => {
+                    if (!confirm(t('confirmDelAsk', d.name || ''))) return;
                     S.decks = S.decks.filter((x) => x.id !== d.id);
                     saveDecks();
                     if (S.edit && S.edit.id === d.id) S.edit = null;
@@ -3361,7 +3358,23 @@
       }
       exportBox.select();
     };
-    let delArmed = false;
+    // 分享連結：複製網址（手機有分享選單就一起叫出來，方便存到 LINE／記事本當備份）
+    const shareLink = (dk) => {
+      if (!dk.leader || !dk.base) return flash(t('shareNeedLB'));
+      const url = SWU.Deck.shareUrl(dk);
+      doExport(url);
+      try {
+        if (navigator.share && isTouch()) navigator.share({ title: dk.name, url }).catch(() => {});
+      } catch (e) {}
+    };
+    // 模擬器：先複製 SWUDB JSON，再開新分頁（這些網站不接受網址直接帶牌組，只能貼上匯入）
+    const openSim = (url, dk, msgKey) => {
+      doExport(SWU.Deck.toSwudb(dk));
+      try {
+        window.open(url, '_blank', 'noopener');
+      } catch (e) {}
+      setTimeout(() => flash(t(msgKey)), 900);
+    };
     return h(
       'section',
       { class: 'panel deckpanel' },
@@ -3413,20 +3426,17 @@
         h('button', { onclick: () => doExport(SWU.Deck.toText(d)) }, t('exportText')),
         h('button', { onclick: () => openDeckImage(d) }, '🖼 ' + t('dimgBtn')),
         h('button', { onclick: () => doExport(SWU.Deck.toSwudb(d)) }, t('exportJson')),
-        h('button', { title: t('expFtHint'), onclick: () => doExport(SWU.Deck.toSwudb(d)) }, t('expFt')),
-        h('button', { title: t('expKbHint'), onclick: () => doExport(SWU.Deck.toSwudb(d)) }, t('expKb')),
+        h('button', { class: 'primary', title: t('shareLinkHint'), onclick: () => shareLink(d) }, '🔗 ' + t('shareLink')),
+        h('button', { title: t('expFtHint'), onclick: () => openSim('https://www.forcetable.net/swu', d, 'expFtOpened') }, t('expFt') + ' ↗'),
+        h('button', { title: t('expKbHint'), onclick: () => openSim('https://karabast.net/', d, 'expKbOpened') }, t('expKb') + ' ↗'),
         h('button', { title: t('expMeleeHint'), onclick: () => doExport(SWU.Deck.toMelee(d)) }, t('expMelee')),
         S.decks.some((x) => x.id === d.id)
           ? h(
               'button',
               {
                 class: 'danger',
-                onclick: (e) => {
-                  if (!delArmed) {
-                    delArmed = true;
-                    e.target.textContent = t('confirmDel');
-                    return;
-                  }
+                onclick: () => {
+                  if (!confirm(t('confirmDelAsk', d.name || ''))) return;
                   S.decks = S.decks.filter((x) => x.id !== d.id);
                   saveDecks();
                   S.edit = null;
@@ -3459,6 +3469,21 @@
       ),
       S.deckTab === 'analysis' ? analysisEl(d) : S.deckTab === 'prob' ? probEl(d) : reviewEl(d)
     );
+  }
+  function copyShareLink(d) {
+    const url = SWU.Deck.shareUrl(d);
+    try {
+      if (navigator.share && isTouch()) {
+        navigator.share({ title: d.name, url }).catch(() => {});
+        return;
+      }
+      navigator.clipboard.writeText(url).then(
+        () => flash(t('copied')),
+        () => prompt(t('copyFail'), url)
+      );
+    } catch (e) {
+      prompt(t('copyFail'), url);
+    }
   }
   function flash(text) {
     const el = h('div', { class: 'toast' }, text);
@@ -3838,8 +3863,25 @@
     SWU.markVanillaKeywordCards();
     document.documentElement.lang = SWU.lang === 'zh' ? 'zh-Hant' : 'en';
     S.decks = SWU.Deck.loadAll();
+    // 分享連結 #deck=...：載入到組牌器（不自動存，按儲存才存）
+    let sharedMsg = null;
+    try {
+      const m = location.hash.match(/^#deck=([A-Za-z0-9_-]+)/);
+      if (m) {
+        const r = SWU.Deck.fromCode(m[1]);
+        if (r && (r.deck.leader || D_count(r.deck))) {
+          editDeck(r.deck);
+          S.edit.dirty = true;
+          S.tab = 'build';
+          sharedMsg = t('sharedLoaded') + (r.warnings.length ? '；' + t('sharedWarn', r.warnings.length, r.warnings.slice(0, 3).join(', ')) : '');
+        } else sharedMsg = t('sharedBad');
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+    } catch (e) {}
     installZoom();
     installBoardPeek();
     render();
+    if (sharedMsg) setTimeout(() => flash(sharedMsg), 300);
   };
+  const D_count = (deck) => SWU.Deck.count(deck) + SWU.Deck.count(deck, 'side');
 })();
