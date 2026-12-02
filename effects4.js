@@ -13,7 +13,9 @@
 
   // ---------- 共用小工具 ----------
   const may = (g, p, card, q) => g.yesno(p, `${N(card)}：${q}`, { card: (card.card || card).key });
-  const pick = (g, p, card, q, filter, opts = {}) => g.pickUnit(p, `${N(card)}：${q}`, filter, { optional: !!opts.optional, ctx: opts.ctx });
+  // AI 判斷好壞：橫置、彈回、奪取等字面上不像攻擊的也標成有害
+  const HARM_OPS = new Set(['damage', 'defeat', 'exhaust', 'bounce', 'takeControl', 'debuff', 'sacrifice', 'capture']);
+  const pick = (g, p, card, q, filter, opts = {}) => g.pickUnit(p, `${N(card)}：${q}`, filter, { optional: !!opts.optional, ctx: opts.ctx && opts.ctx.harm == null && opts.ctx.op ? { ...opts.ctx, harm: HARM_OPS.has(opts.ctx.op) } : opts.ctx });
   // 選區域（AI 用 score 挑分數高的那邊）
   async function pickArena(g, p, card, score) {
     const s = score ? [score('Ground'), score('Space')] : [0, 0];
@@ -37,7 +39,7 @@
     if (!a) return null;
     const b = bonus(a) || {};
     let atkRef = null;
-    await g.attack(a, { power: b.power || 0, hp: b.hp || 0, kw: b.kw, noBase: opts.noBase, onAttackExtra: (atk) => { atkRef = atk; if (opts.onAttack) return opts.onAttack(atk); } });
+    await g.attack(a, { power: b.power || 0, hp: b.hp || 0, kw: b.kw, noBase: opts.noBase, strikeFirst: b.strikeFirst, onAttackExtra: (atk) => { atkRef = atk; if (opts.onAttack) return opts.onAttack(atk); } });
     return { a, atk: atkRef };
   }
   const shareTrait = (g, a, b) => (a.card.tr || []).some((t) => g.hasTrait(b, t));
@@ -772,7 +774,7 @@
     const db0 = G0.damageBase;
     G0.damageBase = function (p, n, src) {
       const r = db0.call(this, p, n, src);
-      if (r > 0) (this.G.baseHits = this.G.baseHits || []).push({ p, phaseId: this.G.phaseId });
+      if (r > 0) (this.G.baseHits = this.G.baseHits || []).push({ p, phaseId: this.G.phaseId, by: src && ((src.attacker && src.attacker.uid) || (src.unit && src.unit.uid)) });
       return r;
     };
     const du0 = G0.dropUpgrade;
@@ -2469,6 +2471,1011 @@
         done.add(t.uid);
         g.buff(t, 4, 4, 'phase');
       }
+    },
+  });
+
+  // ===================== 第 4 批：Premier 可用卡（M～P） =====================
+  {
+    const G0 = SWU.Game.prototype;
+    // 「在攻擊時被擊敗」紀錄（Oppression Breeds Rebellion）
+    const defeat0 = G0.defeat;
+    G0.defeat = async function (u, why) {
+      const att = !!(this.G.attack && this.G.attack.attacker === u);
+      const len = (this.G.defeated || []).length;
+      const r = await defeat0.call(this, u, why);
+      if (att) {
+        const d = (this.G.defeated || [])[len];
+        if (d && d.uid === u.uid) d.attacking = true;
+      }
+      return r;
+    };
+    // 「這次攻擊失去所有能力」（One Way Out）
+    const isBlank0 = G0.isBlank;
+    G0.isBlank = function (u) {
+      if (u && u.blankAtk != null && this.G.attack && this.G.attack.id === u.blankAtk) return true;
+      return isBlank0.call(this, u);
+    };
+  }
+  const cardKws = (c) => c.kw || [];
+  const unitKws = (g, u) => Object.keys(g.kw(u) || {}).filter((k) => g.kw(u)[k]);
+  const sharesKw = (g, c, u) => cardKws(c).some((k) => unitKws(g, u).includes(k));
+  const hasTr = (c, t) => (c.tr || []).includes(t);
+  // 把單位放到牌庫頂／底（不是擊敗）
+  function toDeck(g, u, top) {
+    if (!g.findUnit(u.uid) || g.isLeaderUnit(u)) return false;
+    const P = g.P(u.ctrl);
+    const be = g.eff(u);
+    P.units = P.units.filter((x) => x !== u);
+    for (const up of u.upgrades) g.dropUpgrade(up, u);
+    (g.G.left = g.G.left || []).push({ uid: u.uid, ctrl: u.ctrl, phaseId: g.G.phaseId });
+    if (be && be.whenLeavesPlay) g.safe(() => be.whenLeavesPlay(g, u));
+    if (!isTok(u)) {
+      const c = { uid: u.uid, card: u.origCard || u.card, owner: u.owner };
+      if (top) g.P(u.owner).deck.unshift(c);
+      else g.P(u.owner).deck.push(c);
+    }
+    g.log('logBottom', u.card.n);
+    return true;
+  }
+  // 選一個玩家（AI：預設對手）
+  async function pickPlayer(g, p, card, q, aiOpp = true) {
+    const i = await g.pickOption(p, `${N(card)}：${q}`, [L('自己', 'Yourself'), L('對手', 'Opponent')], { ctx: { aiPick: aiOpp ? 1 : 0 } });
+    return i === 0 ? p : 1 - p;
+  }
+  const defeatedThisPhase = (g, p, f = () => true) => (g.G.defeated || []).filter((d) => d.phaseId === g.G.phaseId && d.ctrl === p && f(d));
+
+  // 瑪茲卡納塔（領袖）：打出一張邊緣或地下世界單位，少 1 費，給它弱點代幣
+  const mazPlay = async (g, p, src) => {
+    const r = await playFromHandF(g, p, src, (c) => c.t === 'Unit' && (hasTr(c, 'FRINGE') || hasTr(c, 'UNDERWORLD')), { discount: 1, q: L('打出一張邊緣或地下世界單位（少 1 費）', 'play a Fringe or Underworld unit (costs 1 less)') });
+    if (r && r.uid && g.findUnit(r.uid)) g.giveToken(r, 'Weakness');
+  };
+  const mazOk = (g, p) => g.P(p).hand.some((c) => c.card.t === 'Unit' && (hasTr(c.card, 'FRINGE') || hasTr(c.card, 'UNDERWORLD')));
+  def('Maz Kanata | Eclectic Pirate Queen', 'leader', {
+    actions: [{ text: L('打出邊緣／地下世界單位（少 1 費，給弱點）', 'Play a Fringe/Underworld unit (1 less, Weakness)'), can: (g, Ld) => !Ld.exhausted && mazOk(g, ctrlOf(Ld)), async run(g, Ld) { Ld.exhausted = true; await mazPlay(g, ctrlOf(Ld), Ld); } }],
+  });
+  def('Maz Kanata | Eclectic Pirate Queen', 'unit', {
+    actions: [{ text: L('打出邊緣／地下世界單位（少 1 費，給弱點）', 'Play a Fringe/Underworld unit (1 less, Weakness)'), can: (g, u) => mazOk(g, u.ctrl), async run(g, u) { await mazPlay(g, u.ctrl, u); } }],
+  });
+  // 心靈控制：橫置總戰力 4 以下的任意單位；控制原力單位的話，它們本階段失去所有能力
+  def('Mind Trick', 'card', {
+    async event(g, p, inst) {
+      let left = 4;
+      const done = [];
+      for (;;) {
+        const t = await pick(g, p, inst, L(`橫置一個單位（剩餘戰力額度 ${left}）`, `exhaust a unit (${left} power left)`), (u) => !done.includes(u) && g.power(u) <= left, { optional: true, ctx: { op: 'exhaust' } });
+        if (!t) break;
+        done.push(t);
+        left -= g.power(t);
+        g.exhaust(t);
+      }
+      if (g.P(p).units.some((u) => g.hasTrait(u, 'FORCE'))) for (const u of done) u.blankPhase = g.G.phaseId;
+    },
+  });
+  // 迷霧獵人：本階段打過賞金獵人或駕駛員卡 → 可以抽一張
+  def("Mist Hunter | The Findsman's Pursuit", 'card', {
+    async onAttack(g, u) {
+      const ok = (g.G.playLog || []).some((x) => x.p === u.ctrl && x.phaseId === g.G.phaseId && (hasTr(x.card, 'BOUNTY HUNTER') || hasTr(x.card, 'PILOT')));
+      if (ok && (await may(g, u.ctrl, u, L('抽一張牌？', 'Draw a card?')))) g.draw(u.ctrl, 1);
+    },
+  });
+  // 莫夫吉迪恩（領袖）：本階段有友方帝國單位被擊敗 → 打出一張單位，少 1 費
+  def('Moff Gideon | Indomitable Warlord', 'leader', {
+    actions: [{ text: L('帝國單位陣亡過：打出單位（少 1 費）', 'If an Imperial unit died: play a unit (1 less)'), can: (g, Ld) => !Ld.exhausted && defeatedThisPhase(g, ctrlOf(Ld), (d) => hasTr(d.card, 'IMPERIAL')).length > 0 && g.P(ctrlOf(Ld)).hand.some((c) => c.card.t === 'Unit'), async run(g, Ld) { Ld.exhausted = true; await playFromHandF(g, ctrlOf(Ld), Ld, (c) => c.t === 'Unit', { discount: 1 }); } }],
+  });
+  // 摩根艾斯貝絲（領袖）：選一個本階段攻擊過的友方單位，打出跟它有相同關鍵字的手牌單位，少 1 費
+  def('Morgan Elsbeth | Following the Call', 'leader', {
+    actions: [
+      {
+        text: L('打出跟攻擊過的單位有相同關鍵字的單位（少 1 費）', 'Play a unit sharing a Keyword with a unit that attacked (1 less)'),
+        can: (g, Ld) => !Ld.exhausted && g.P(ctrlOf(Ld)).units.some((u) => (g.G.attackers || []).some((a) => a.uid === u.uid && a.phaseId === g.G.phaseId)),
+        async run(g, Ld) {
+          const p = ctrlOf(Ld);
+          Ld.exhausted = true;
+          const a = await pick(g, p, Ld, L('選一個本階段攻擊過的友方單位', 'choose a friendly unit that attacked this phase'), (u) => u.ctrl === p && (g.G.attackers || []).some((x) => x.uid === u.uid && x.phaseId === g.G.phaseId), { ctx: { op: 'buff' } });
+          if (a) await playFromHandF(g, p, Ld, (c) => c.t === 'Unit' && sharesKw(g, c, a), { discount: 1 });
+        },
+      },
+    ],
+  });
+  def('Morgan Elsbeth | Following the Call', 'unit', {
+    onAttack(g, u) {
+      const p = u.ctrl;
+      g.addNext(p, { f: (c) => c.t === 'Unit' && g.P(p).units.some((x) => sharesKw(g, c, x)), n: 1, phaseId: g.G.phaseId });
+    },
+  });
+  // 摩根艾斯貝絲（真實的故事）：翻開牌庫頂；費用 6 以上就抽，否則棄掉
+  def('Morgan Elsbeth | Tales Based on Truths', 'card', {
+    onAttack(g, u) {
+      const P = g.P(u.ctrl);
+      const c = P.deck[0];
+      if (!c) return;
+      g.revealCards && g.revealCards(u.ctrl, [c], 'reveal');
+      if ((c.card.c || 0) >= 6) g.draw(u.ctrl, 1);
+      else g.mill(u.ctrl, 1);
+    },
+  });
+  // 神秘失蹤：一個玩家選自己的非領袖單位；你可以擊敗它，這麼做的話那個玩家建立野獸代幣
+  def('Mysterious Disappearance', 'card', {
+    async event(g, p, inst) {
+      const q = await pickPlayer(g, p, inst, L('選擇一個玩家（他選自己的一個非領袖單位）', 'choose a player (they choose a non-leader unit they control)'));
+      const t = await g.pickUnit(q, `${N(inst)}：${L('選一個你控制的非領袖單位', 'choose a non-leader unit you control')}`, (u) => u.ctrl === q && !g.isLeaderUnit(u), { ctx: { op: q === p ? 'buff' : 'sacrifice' } });
+      if (!t || !(await may(g, p, inst, L(`擊敗 ${N(t)}？`, `Defeat ${N(t)}?`)))) return;
+      await g.defeat(t);
+      g.createToken(q, 'Beast', 1);
+    },
+  });
+  // 神秘修道院：原力與你同在，每場遊戲最多 3 次（不是史詩行動）
+  def('Mystic Monastery | Mortis', 'card', {
+    actions: [{ text: L('獲得原力（每場 3 次）', 'The Force is with you (3 per game)'), can: (g, B) => (B.mmUses || 0) < 3 && !g.P(ctrlOf(B)).force, run(g, B) { B.mmUses = (B.mmUses || 0) + 1; const P = g.P(ctrlOf(B)); P.force = true; g.log('logForce', P.name); } }],
+  });
+  // 談判者號：把牌庫頂放進資源，然後可以把一個友方資源收回手牌
+  const negotiator = async (g, u) => {
+    const p = u.ctrl;
+    g.resourceTop(p);
+    if (await may(g, p, u, L('把一個友方資源收回手牌？', 'Return a friendly resource to hand?'))) await returnResource(g, p, u);
+  };
+  def('Negotiator | Prepare the Troops', 'card', { onAttack: negotiator, whenDefeated: negotiator });
+  // 別跟我說機率：雙方各磨 3 張，按奇數費用張數對一個單位造成傷害
+  def('Never Tell Me the Odds', 'card', {
+    async event(g, p, inst) {
+      const cs = [...g.mill(1 - p, 3), ...g.mill(p, 3)];
+      const n = cs.filter((c) => odd(c.card)).length;
+      if (n > 0) await dealTo(g, p, inst, n, null);
+    },
+  });
+  // 新戰術：選一個非領袖單位，擁有者把它放牌庫頂或底
+  def('New Tactics', 'card', {
+    async event(g, p, inst) {
+      const t = await pick(g, p, inst, L('選擇一個非領袖單位', 'choose a non-leader unit'), (u) => !g.isLeaderUnit(u), { ctx: { op: 'bounce' } });
+      if (!t) return;
+      const i = await g.pickOption(t.owner, `${N(inst)}：${L(`把 ${N(t)} 放到牌庫`, `put ${N(t)} on your deck`)}`, [L('牌庫頂', 'Top'), L('牌庫底', 'Bottom')], { ctx: { aiPick: 0 } });
+      toDeck(g, t, i === 0);
+    },
+  });
+  // 無人知曉：每個友方官員單位，橫置一個敵方單位
+  def('No One Ever Knew', 'card', {
+    async event(g, p, inst) {
+      const n = g.P(p).units.filter((u) => g.hasTrait(u, 'OFFICIAL')).length;
+      const done = [];
+      for (let i = 0; i < n; i++) {
+        const t = await pick(g, p, inst, L(`橫置一個敵方單位（${i + 1}/${n}）`, `exhaust an enemy unit (${i + 1}/${n})`), (u) => u.ctrl !== p && !done.includes(u), { ctx: { op: 'exhaust' } });
+        if (!t) break;
+        done.push(t);
+        g.exhaust(t);
+      }
+    },
+  });
+  // 無所畏懼：友方單位 +2/+2，然後可以擊敗戰力不高於它的非領袖單位
+  def('Nothing Left to Fear', 'card', {
+    async event(g, p, inst) {
+      const f = await pick(g, p, inst, L('給一個友方單位 +2/+2', 'give a friendly unit +2/+2'), (u) => u.ctrl === p, { ctx: { op: 'buff', p: 2, h: 2 } });
+      if (!f) return;
+      g.buff(f, 2, 2, 'phase');
+      const pw = g.power(f);
+      const t = await pick(g, p, inst, L(`可以擊敗一個戰力 ${pw} 以下的非領袖單位`, `you may defeat a non-leader unit with ${pw} or less power`), (u) => !g.isLeaderUnit(u) && g.power(u) <= pw, { optional: true, ctx: { op: 'defeat' } });
+      if (t) await g.defeat(t);
+    },
+  });
+  // 紐特干雷（完全合法）：每個友方單位對不同的敵方單位各造成 1 點傷害
+  def('Nute Gunray | Perfectly Legal', 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      const done = [];
+      for (const f of g.P(p).units.slice()) {
+        if (!g.findUnit(f.uid)) continue;
+        const t = await pick(g, p, u, L(`${N(f)} 對一個敵方單位造成 1 點傷害`, `${N(f)} deals 1 damage to an enemy unit`), (x) => x.ctrl !== p && !done.includes(x.uid), { ctx: { op: 'damage', n: 1 } });
+        if (!t) break;
+        done.push(t.uid);
+        await g.damageUnit(t, 1, { p, unit: f });
+      }
+    },
+  });
+  // 紐特干雷（領袖）：本階段有 2 個以上友方單位被擊敗 → 建立戰鬥機器人
+  def('Nute Gunray | Vindictive Viceroy', 'leader', {
+    actions: [{ text: L('2 個友方單位陣亡過：建立戰鬥機器人', 'If 2+ friendly units died: create a Battle Droid'), can: (g, Ld) => !Ld.exhausted && defeatedThisPhase(g, ctrlOf(Ld)).length >= 2, run(g, Ld) { Ld.exhausted = true; g.createToken(ctrlOf(Ld), 'Battle Droid', 1); } }],
+  });
+  // 歐比王（領袖）：給一個沒有經驗代幣的單位經驗代幣
+  const noExp = (u) => !u.upgrades.some((x) => x.card.n === 'Experience');
+  def('Obi-Wan Kenobi | Courage Makes Heroes', 'leader', {
+    actions: [{ text: L('給沒有經驗的單位經驗代幣', 'Give Experience to a unit without one'), can: (g, Ld) => !Ld.exhausted && !!g.P(ctrlOf(Ld)).force && g.allUnits().some(noExp), async run(g, Ld) { const p = ctrlOf(Ld); Ld.exhausted = true; g.useForce(p); const t = await pick(g, p, Ld, L('給一個沒有經驗代幣的單位經驗代幣', 'give an Experience token to a unit without one'), noExp, { ctx: { op: 'buff', p: 1, h: 1 } }); if (t) g.giveExp(t, 1); } }],
+  });
+  // 歐米茄（領袖）：花 1，用英雄單位攻擊，這次攻擊獲得堅毅
+  def('Omega | Close Your Eyes and Focus', 'leader', {
+    actions: [{ text: L('英雄單位攻擊（獲得堅毅）', 'Attack with a Heroic unit (gains Grit)'), can: (g, Ld) => !Ld.exhausted && g.canPay(ctrlOf(Ld), 1) && g.P(ctrlOf(Ld)).units.some((u) => (u.card.a || []).includes('Heroism') && g.canAttackWith(u)), async run(g, Ld) { const p = ctrlOf(Ld); Ld.exhausted = true; g.pay(p, 1); await attackWith(g, p, Ld, (u) => (u.card.a || []).includes('Heroism'), () => ({ kw: { Grit: true } })); } }],
+  });
+  // 唯一出路：攻擊 +1/+0 獲得壓制；攻擊單位時防守者這次攻擊失去所有能力
+  def('One Way Out', 'card', {
+    async event(g, p, inst) {
+      await attackWith(g, p, inst, () => true, () => ({ power: 1, kw: { Overwhelm: true } }), { onAttack: (atk) => { if (atk.defender && atk.defender.uid) atk.defender.blankAtk = atk.id; } });
+    },
+  });
+  // 壓迫孕育反抗：本階段有友方單位在攻擊時被擊敗 → 抽 3
+  def('Oppression Breeds Rebellion', 'card', {
+    event(g, p) {
+      if (defeatedThisPhase(g, p, (d) => d.attacking).length) g.draw(p, 3);
+    },
+  });
+  // 超載運輸艇：可以擊敗一張貼在太空單位上的升級卡
+  const overcharged = async (g, u) => {
+    const p = u.ctrl;
+    const pool = [];
+    for (const h of g.allUnits()) if (h.arena === 'Space') for (const up of h.upgrades) if (!up.leaderPilot) pool.push({ uid: up.uid, card: up.card, host: h, up });
+    if (!pool.length) return;
+    const pk = await g.pickCards(p, `${N(u)}：${L('可以擊敗一張貼在太空單位上的升級卡', 'you may defeat an upgrade attached to a space unit')}`, pool, 0, 1);
+    for (const { host, up } of pk) {
+      g.removeUpgrade(host, up);
+      g.log('logDefeat', up.card.n);
+    }
+    if (pk.length) await g.checkState();
+  };
+  def('Overcharged Transport', 'card', { whenPlayed: overcharged, whenDefeated: overcharged });
+  // 學徒星際戰機：控制原力單位或原力升級時 +1/+1
+  def('Padawan Starfighter', 'card', {
+    static: (g, u) => (g.P(u.ctrl).units.some((x) => g.hasTrait(x, 'FORCE') || x.upgrades.some((up) => hasTr(up.card, 'FORCE'))) ? { p: 1, h: 1 } : null),
+  });
+  // 薪資搶劫：本階段每個友方單位獲得「攻擊時：建立信用代幣」
+  def('Payroll Heist', 'card', {
+    event(g, p) {
+      (g.G.payroll = g.G.payroll || {})[p] = g.G.phaseId;
+    },
+  });
+  // 彭克雷爾：完成攻擊且存活 → 可以擊敗剩餘血量低於這個單位戰力的單位
+  def("Pong Krell | It's Treason, Then", 'card', {
+    async onFriendlyAttackEnd(g, u, atk) {
+      if (!atk || atk.attacker !== u || !g.findUnit(u.uid)) return;
+      const pw = g.power(u);
+      const t = await pick(g, u.ctrl, u, L(`可以擊敗一個剩餘血量低於 ${pw} 的單位`, `you may defeat a unit with less than ${pw} remaining HP`), (x) => g.remaining(x) < pw, { optional: true, ctx: { op: 'defeat' } });
+      if (t) await g.defeat(t);
+    },
+  });
+  // PreMor 運兵車：每控制一個地面單位給一個經驗
+  def('PreMor Personnel Carrier', 'card', {
+    whenPlayed(g, u) {
+      const n = g.P(u.ctrl).units.filter((x) => x.arena === 'Ground').length;
+      if (n) g.giveExp(u, n);
+    },
+  });
+  // 深淵號：選一個玩家棄一張；他手牌比你多的話再棄一張
+  const profundity = async (g, u) => {
+    const p = u.ctrl;
+    const q = await pickPlayer(g, p, u, L('選擇一個玩家棄牌', 'choose a player to discard'));
+    await g.discardFromHand(q, 1);
+    if (q !== p && g.P(q).hand.length > g.P(p).hand.length) await g.discardFromHand(q, 1);
+  };
+  def('Profundity | We Fight!', 'card', { whenPlayed: profundity, whenDefeated: profundity });
+  // 保護莢艙：友方非載具單位對敵方單位造成等於它剩餘血量的傷害
+  def('Protect the Pod', 'card', {
+    async event(g, p, inst) {
+      const s = await pick(g, p, inst, L('選一個友方非載具單位', 'choose a friendly non-Vehicle unit'), (u) => u.ctrl === p && !g.hasTrait(u, 'VEHICLE'), { ctx: { op: 'buff' } });
+      if (!s) return;
+      const n = g.remaining(s);
+      const t = await pick(g, p, inst, L(`對一個敵方單位造成 ${n} 點傷害`, `deal ${n} damage to an enemy unit`), (u) => u.ctrl !== p, { ctx: { op: 'damage', n } });
+      if (t && n > 0) await g.damageUnit(t, n, { p, unit: s });
+    },
+  });
+  // 心靈感應：選棄牌堆另一張卡，搜尋牌庫頂 5 張找有相同特徵的卡加入手牌
+  def('Psychometry', 'card', {
+    async event(g, p, inst) {
+      const P = g.P(p);
+      const ok = P.discard.filter((c) => c.uid !== inst.uid && (c.card.tr || []).length);
+      if (!ok.length) return;
+      const ch = (await g.pickCards(p, `${N(inst)}：${L('選棄牌堆的一張卡', 'choose a card in your discard pile')}`, ok, 1, 1))[0] || ok[0];
+      const tr = ch.card.tr || [];
+      const { pick: pk, rest } = await searchTop(g, p, inst, 5, (c) => (c.tr || []).some((t) => tr.includes(t)));
+      P.hand.push(...pk);
+      bottomRandom(g, p, rest);
+    },
+  });
+  // 追查線索：選一個玩家棄一張；費用 3 以下的話建立間諜代幣
+  def('Pursue the Lead', 'card', {
+    async event(g, p, inst) {
+      const q = await pickPlayer(g, p, inst, L('選擇一個玩家棄牌', 'choose a player to discard'));
+      const cs = await g.discardFromHand(q, 1);
+      if (cs && cs[0] && (cs[0].card.c || 0) <= 3) g.createToken(p, 'Spy', 1);
+    },
+  });
+  // 組建團隊：搜尋 8 張找警戒、侵略或狡詐單位
+  def('Putting a Team Together', 'card', {
+    async event(g, p, inst) {
+      const { pick: pk, rest } = await searchTop(g, p, inst, 8, (c) => c.t === 'Unit' && (c.a || []).some((a) => ['Vigilance', 'Aggression', 'Cunning'].includes(a)));
+      g.P(p).hand.push(...pk);
+      bottomRandom(g, p, rest);
+    },
+  });
+
+  // ===================== 第 4 批：Q～R =====================
+  const giveCredit = (g, p, n = 1) => {
+    g.P(p).credits = (g.P(p).credits || 0) + n;
+    g.log('logToken', g.P(p).name, 'Credit', n);
+  };
+  const atkDefeat = (g, d) => d && d.uid && g.findUnit(d.uid);
+  // 奇米爾：可以磨牌庫頂一張；不是反派的話給一個敵方單位弱點代幣
+  def('Qimir | Everyone Has a Weakness', 'card', {
+    async whenDefeated(g, u) {
+      const p = u.ctrl;
+      if (!g.P(p).deck.length || !(await may(g, p, u, L('棄掉牌庫頂一張？', 'Discard the top card of your deck?')))) return;
+      const [c] = g.mill(p, 1);
+      if (c && !(c.card.a || []).includes('Villainy')) {
+        const t = await pick(g, p, u, L('給一個敵方單位弱點代幣', 'give a Weakness token to an enemy unit'), (x) => x.ctrl !== p, { ctx: { op: 'damage', n: 1 } });
+        if (t) g.giveToken(t, 'Weakness');
+      }
+    },
+  });
+  // 奎岡（影響機運）：看牌庫頂 3 張，可以棄 1 張，其餘依任意順序放回牌庫頂
+  const quiGonLook = async (g, u) => {
+    const p = u.ctrl;
+    const P = g.P(p);
+    const top = P.deck.slice(0, 3);
+    if (!top.length) return;
+    const pk = await g.pickCards(p, `${N(u)}：${L('可以棄掉其中一張（其餘放回牌庫頂）', 'you may discard one (the rest go back on top)')}`, top, 0, 1);
+    for (const c of pk) {
+      P.deck = P.deck.filter((x) => x !== c);
+      P.discard.push(c);
+      g.noteDiscarded(c, 'deck');
+      g.log('logDiscard', P.name, c.card.n);
+    }
+  };
+  def('Qui-Gon Jinn | Influencing Chance', 'card', { whenPlayed: quiGonLook, onAttack: quiGonLook });
+  // 奎岡（談判會很短）：可以選一個非領袖地面單位，擁有者把它放牌庫頂或底
+  def('Qui-Gon Jinn | The Negotiations will be Short', 'card', {
+    async whenDefeated(g, u) {
+      const t = await pick(g, u.ctrl, u, L('可以選一個非領袖地面單位放回牌庫', 'you may choose a non-leader ground unit to put on its deck'), (x) => !g.isLeaderUnit(x) && x.arena === 'Ground', { optional: true, ctx: { op: 'bounce' } });
+      if (!t) return;
+      const i = await g.pickOption(t.owner, `${N(u)}：${L(`把 ${N(t)} 放到牌庫`, `put ${N(t)} on your deck`)}`, [L('牌庫頂', 'Top'), L('牌庫底', 'Bottom')], { ctx: { aiPick: 0 } });
+      toDeck(g, t, i === 0);
+    },
+  });
+  // 昆蘭沃斯（黑暗門徒）：戰力 6 以上才可以對敵方基地造成 2 點
+  def('Quinlan Vos | Dark Disciple', 'card', {
+    async onAttack(g, u) {
+      if (g.power(u) >= 6 && (await may(g, u.ctrl, u, L('對敵方基地造成 2 點傷害？', 'Deal 2 damage to an enemy base?')))) g.damageBase(1 - u.ctrl, 2, { p: u.ctrl });
+    },
+  });
+  // 昆蘭沃斯（領袖）：打出單位時可以橫置領袖，對費用相同的敵方單位 1 點；單位面：費用相同或更低
+  def('Quinlan Vos | Sticking the Landing', 'leader', {
+    async onFriendlyPlay(g, Ld, u) {
+      const p = ctrlOf(Ld), c = u.card.c || 0;
+      if (Ld.exhausted || !g.P(1 - p).units.some((x) => (x.card.c || 0) === c)) return;
+      if (!(await may(g, p, Ld, L('橫置領袖，對費用相同的敵方單位造成 1 點？', 'Exhaust leader to deal 1 damage to an enemy unit with the same cost?')))) return;
+      Ld.exhausted = true;
+      await dealTo(g, p, Ld, 1, (x) => x.ctrl !== p && (x.card.c || 0) === c);
+    },
+  });
+  def('Quinlan Vos | Sticking the Landing', 'unit', {
+    async onFriendlyPlay(g, self, u) {
+      const p = self.ctrl, c = u.card.c || 0;
+      if (u === self || !g.P(1 - p).units.some((x) => (x.card.c || 0) <= c)) return;
+      await dealTo(g, p, self, 1, (x) => x.ctrl !== p && (x.card.c || 0) <= c, { optional: true });
+    },
+  });
+  // R2-D2（計畫的一部分）：搜尋 5 張找跟友方單位有相同面向的單位
+  def('R2-D2 | Part of the Plan', 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      const as = aspectsAmong(g, p);
+      const { pick: pk, rest } = await searchTop(g, p, u, 5, (c) => c.t === 'Unit' && (c.a || []).some((a) => as.has(a)));
+      g.P(p).hand.push(...pk);
+      bottomRandom(g, p, rest);
+    },
+  });
+  // R5-D4：攻擊時擊敗防守單位身上所有升級
+  def('R5-D4 | Built for Adventure', 'card', {
+    async onAttack(g, u, atk) {
+      const d = atk && atk.defender;
+      if (!atkDefeat(g, d)) return;
+      for (const up of d.upgrades.slice()) {
+        g.removeUpgrade(d, up);
+        if (!up.leaderPilot) g.log('logDefeat', up.card.n);
+      }
+      await g.checkState();
+    },
+  });
+  // 劫掠隊：控制另一個塔斯肯單位或塔圖因基地時，可以橫置一個地面單位
+  def('Raiding Party', 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      const b = g.P(p).base.card;
+      if (!(g.P(p).units.some((x) => x !== u && g.hasTrait(x, 'TUSKEN')) || b.s === 'Tatooine' || hasTr(b, 'TATOOINE'))) return;
+      const t = await pick(g, p, u, L('可以橫置一個地面單位', 'you may exhaust a ground unit'), (x) => x.arena === 'Ground', { optional: true, ctx: { op: 'exhaust' } });
+      if (t) g.exhaust(t);
+    },
+  });
+  // 魯莽行動：攻擊 +1/+0；攻擊結束時有對對手基地造成戰鬥傷害的話，對手棄一張
+  def('Rash Action', 'card', {
+    async event(g, p, inst) {
+      const r = await attackWith(g, p, inst, () => true, () => ({ power: 1 }));
+      if (r && r.atk && r.atk.baseDamage > 0 && r.a && g.findUnit(r.a.uid)) await g.discardFromHand(1 - p, 1);
+    },
+  });
+  // 魯莽犧牲：從手牌棄一張單位，對費用更高的單位造成 5 點
+  def('Reckless Sacrifice', 'card', {
+    async event(g, p, inst) {
+      const P = g.P(p);
+      const us = P.hand.filter((c) => c.card.t === 'Unit');
+      if (!us.length) return;
+      const c = (await g.pickCards(p, `${N(inst)}：${L('從手牌棄一張單位', 'discard a unit from your hand')}`, us, 1, 1))[0] || us[0];
+      discardHand(g, p, c);
+      await dealTo(g, p, inst, 5, (u) => (u.card.c || 0) > (c.card.c || 0));
+    },
+  });
+  // 改造：非領袖單位 -3/-0，然後取得控制權到重整階段
+  def('Rehabilitation', 'card', {
+    async event(g, p, inst) {
+      const t = await pick(g, p, inst, L('選擇一個非領袖單位（-3/-0 並取得控制權）', 'choose a non-leader unit (-3/-0, take control)'), (u) => !g.isLeaderUnit(u), { ctx: { op: 'takeControl' } });
+      if (!t) return;
+      g.buff(t, -3, 0, 'phase');
+      if (t.ctrl === p) return;
+      g.P(t.ctrl).units = g.P(t.ctrl).units.filter((u) => u !== t);
+      t.ctrl = p;
+      g.P(p).units.push(t);
+      t.returnCtrl = g.G.round;
+      g.log('logTakeControl', g.P(p).name, t.card.n);
+    },
+  });
+  // 更新：可以擊敗一張狀態升級，基地回復 3
+  def('Renew', 'card', {
+    async event(g, p, inst) {
+      const pool = [];
+      for (const h of g.allUnits()) for (const up of h.upgrades) if (hasTr(up.card, 'CONDITION')) pool.push({ uid: up.uid, card: up.card, host: h, up });
+      if (pool.length) {
+        const pk = await g.pickCards(p, `${N(inst)}：${L('可以擊敗一張狀態升級', 'you may defeat a Condition upgrade')}`, pool, 0, 1);
+        for (const { host, up } of pk) {
+          g.removeUpgrade(host, up);
+          g.log('logDefeat', up.card.n);
+        }
+        if (pk.length) await g.checkState();
+      }
+      g.healBase(p, 3);
+    },
+  });
+  // 共鳴：友方非領袖單位跟友方領袖有相同特徵 → 回復一個單位或基地 4
+  def('Resonate', 'card', {
+    async event(g, p, inst) {
+      const ld = g.P(p).leader.card;
+      if (!g.P(p).units.some((u) => !g.isLeaderUnit(u) && (ld.tr || []).some((t) => g.hasTrait(u, t)))) return;
+      const r = await g.pickTarget(p, `${N(inst)}：${L('回復 4 點傷害', 'heal 4 damage')}`, { units: g.allUnits(), bases: [p, 1 - p], ctx: { op: 'heal', n: 4 } });
+      if (r && r.unit) g.heal(r.unit, 4);
+      else if (r && r.base != null) g.healBase(r.base, 4);
+    },
+  });
+  // 恢復自由：打出一張單位，友方單位每個英雄圖示少 1 費
+  def('Restore Freedom', 'card', {
+    async event(g, p, inst) {
+      const n = g.P(p).units.reduce((s, u) => s + (u.card.a || []).filter((a) => a === 'Heroism').length, 0);
+      await playFromHandF(g, p, inst, (c) => c.t === 'Unit', { discount: n });
+    },
+  });
+  // 報復：擊敗一個本階段對基地造成過傷害的單位
+  def('Retaliation', 'card', {
+    async event(g, p, inst) {
+      const hit = new Set((g.G.baseHits || []).filter((h) => h.phaseId === g.G.phaseId && h.by).map((h) => h.by));
+      const t = await pick(g, p, inst, L('擊敗一個本階段對基地造成過傷害的單位', 'defeat a unit that dealt damage to a base this phase'), (u) => hit.has(u.uid), { ctx: { op: 'defeat' } });
+      if (t) await g.defeat(t);
+    },
+  });
+  // 芮（無名小卒，領袖）：本階段打過非單位的原力卡 → 對一個單位 1 點
+  def('Rey | Nobody', 'leader', {
+    actions: [{ text: L('打過非單位原力卡：1 點傷害', 'If you played a non-unit Force card: 1 damage'), can: (g, Ld) => !Ld.exhausted && (g.G.playLog || []).some((x) => x.p === ctrlOf(Ld) && x.phaseId === g.G.phaseId && x.card.t !== 'Unit' && hasTr(x.card, 'FORCE')), async run(g, Ld) { Ld.exhausted = true; await dealTo(g, ctrlOf(Ld), Ld, 1, null); } }],
+  });
+  // 破舊四跳機：可以翻開牌庫頂；不是單位的話給另一個單位經驗代幣
+  def('Rickety Quadjumper', 'card', {
+    async onAttack(g, u) {
+      const P = g.P(u.ctrl);
+      if (!P.deck.length || !(await may(g, u.ctrl, u, L('翻開牌庫頂？', 'Reveal the top card of your deck?')))) return;
+      g.revealCards && g.revealCards(u.ctrl, [P.deck[0]], 'reveal');
+      if (P.deck[0].card.t === 'Unit') return;
+      const t = await pick(g, u.ctrl, u, L('給另一個單位經驗代幣', 'give an Experience token to another unit'), (x) => x !== u, { ctx: { op: 'buff', p: 1, h: 1 } });
+      if (t) g.giveExp(t, 1);
+    },
+  });
+  // 里奧杜蘭特（貝克特的左右手）：可以讓費用 3 以下的非領袖單位回手；擁有者可以免費打出它，獲得護盾
+  def("Rio Durant | Beckett's Right Hands", 'card', {
+    async whenPlayed(g, u) {
+      const t = await pick(g, u.ctrl, u, L('可以讓一個費用 3 以下的非領袖單位回到手牌', 'you may return a non-leader unit that costs 3 or less to hand'), (x) => !g.isLeaderUnit(x) && (x.card.c || 0) <= 3, { optional: true, ctx: { op: 'bounce' } });
+      if (!t) return;
+      const q = t.owner, uid = t.uid, tok = isTok(t);
+      g.returnToHand(t);
+      const c = !tok && g.P(q).hand.find((x) => x.uid === uid);
+      if (!c || !(await g.yesno(q, `${N(u)}：${L(`免費打出 ${c.card.n}？`, `Play ${c.card.n} for free?`)}`, { card: c.card.key }))) return;
+      await g.playCard(q, uid, 'hand', { free: true });
+      const nu = g.findUnit(uid);
+      if (nu && !nu.upgrades.some((x) => x.card.n === 'Shield')) g.giveShield(nu);
+    },
+  });
+  // 里許盧：取得一個有弱點代幣的敵方非領袖單位控制權到下次重整
+  def('Rish Loo | Traitorous Minister', 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      const t = await pick(g, p, u, L('取得一個有弱點代幣的敵方非領袖單位', 'take control of an enemy non-leader unit with a Weakness token'), (x) => x.ctrl !== p && !g.isLeaderUnit(x) && x.upgrades.some((up) => up.card.n === 'Weakness'), { ctx: { op: 'takeControl' } });
+      if (!t) return;
+      g.P(t.ctrl).units = g.P(t.ctrl).units.filter((x) => x !== t);
+      t.ctrl = p;
+      g.P(p).units.push(t);
+      t.returnCtrl = g.G.round;
+      g.log('logTakeControl', g.P(p).name, t.card.n);
+    },
+  });
+  // 羅迪亞保釋人：雙方各建立一個信用代幣
+  def('Rodian Bondsman', 'card', {
+    whenDefeated(g, u) {
+      giveCredit(g, u.ctrl);
+      giveCredit(g, 1 - u.ctrl);
+    },
+  });
+  // 蘿絲（領袖）：回復一個本階段攻擊過的載具單位 2 點
+  def('Rose Tico | Saving What We Love', 'leader', {
+    actions: [{ text: L('回復攻擊過的載具 2 點', 'Heal 2 from a Vehicle that attacked'), can: (g, Ld) => !Ld.exhausted && (g.G.attackers || []).some((a) => a.phaseId === g.G.phaseId && g.findUnit(a.uid) && g.hasTrait(a.u, 'VEHICLE')), async run(g, Ld) { const p = ctrlOf(Ld); Ld.exhausted = true; const ids = new Set((g.G.attackers || []).filter((a) => a.phaseId === g.G.phaseId).map((a) => a.uid)); const t = await pick(g, p, Ld, L('回復一個本階段攻擊過的載具單位 2 點', 'heal 2 damage from a Vehicle unit that attacked this phase'), (u) => ids.has(u.uid) && g.hasTrait(u, 'VEHICLE'), { ctx: { op: 'heal', n: 2 } }); if (t) g.heal(t, 2); } }],
+  });
+
+  // ===================== 第 4 批：S =====================
+  const readyRes = (g, p, n) => {
+    const ex = g.P(p).resources.filter((r) => r.exhausted);
+    ex.slice(0, n).forEach((r) => (r.exhausted = false));
+    return Math.min(n, ex.length);
+  };
+  {
+    // 「下次受到傷害時防止 2 點」（Shien Flurry）
+    const G0 = SWU.Game.prototype;
+    const du0 = G0.damageUnit;
+    G0.damageUnit = function (u, n, src) {
+      if (u && n > 0 && u.prevent2Phase != null && u.prevent2Phase === this.G.phaseId) {
+        u.prevent2Phase = null;
+        n = Math.max(0, n - 2);
+        this.log('logNote', SWU.lang === 'en' ? 'Prevented 2 damage' : '防止了 2 點傷害');
+        if (!n) return 0;
+      }
+      return du0.call(this, u, n, src);
+    };
+  }
+  // 薩賓（克朗內斯特的解放者）：從一個牌庫棄 2 張，可以對一個單位造成等於兩張費用差的傷害
+  def('Sabine Wren | Liberator of Krownest', 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      const q = await pickPlayer(g, p, u, L('選擇要棄 2 張的牌庫', 'choose a deck to discard 2 cards from'));
+      const cs = g.mill(q, 2);
+      if (cs.length < 2) return;
+      const n = Math.abs((cs[0].card.c || 0) - (cs[1].card.c || 0));
+      if (n > 0) await dealTo(g, p, u, n, null, { optional: true });
+    },
+  });
+  // 薩賓的光劍：裝備者是 Sabine Wren 或原力單位時獲得回復 2
+  def("Sabine's Lightsaber | Not Alone", 'card', {
+    attachedStatic: (g, up, u) => (u.card.n === 'Sabine Wren' || g.hasTrait(u, 'FORCE') ? { kw: { Restore: 2 } } : null),
+  });
+  // 索格雷拉（領袖）：攻擊 +2/+0 獲得壓制，完成攻擊後擊敗它
+  const sawAttack = async (g, p, src, filter, optional) => {
+    const r = await attackWith(g, p, src, filter, () => ({ power: 2, kw: { Overwhelm: true } }), { optional });
+    if (r && r.a && g.findUnit(r.a.uid)) await g.defeat(r.a);
+  };
+  def('Saw Gerrera | Bring Down the Empire', 'leader', {
+    actions: [{ text: L('攻擊 +2/+0 壓制，之後擊敗它', 'Attack +2/+0 Overwhelm, then defeat it'), can: (g, Ld) => !Ld.exhausted && g.P(ctrlOf(Ld)).units.some((u) => g.canAttackWith(u)), async run(g, Ld) { Ld.exhausted = true; await sawAttack(g, ctrlOf(Ld), Ld, () => true, false); } }],
+  });
+  // 索格雷拉（為了大義）：可以讓另一個友方單位本階段戰力加倍
+  def('Saw Gerrera | For the Cause', 'card', {
+    async onAttack(g, u) {
+      const t = await pick(g, u.ctrl, u, L('可以讓另一個友方單位戰力加倍', "you may double another friendly unit's power"), (x) => x.ctrl === u.ctrl && x !== u && g.power(x) > 0, { optional: true, ctx: { op: 'buff', p: 2 } });
+      if (t) g.buff(t, g.power(t), 0, 'phase');
+    },
+  });
+  // 緊急起飛：建立 8 個 TIE 戰機並重置，本階段不能攻擊基地
+  def('Scramble Fighters', 'card', {
+    event(g, p) {
+      for (const t of g.createToken(p, 'TIE Fighter', 8)) {
+        g.ready(t);
+        t.noBasePhase = g.G.phaseId;
+      }
+    },
+  });
+  // 二姊：可以磨 2 張，每張原力卡重整一個資源
+  def('Second Sister | Seeking the Holocron', 'card', {
+    async onAttack(g, u) {
+      const p = u.ctrl;
+      if (!g.P(p).deck.length || !(await may(g, p, u, L('棄掉牌庫頂 2 張？', 'Discard 2 cards from your deck?')))) return;
+      const n = g.mill(p, 2).filter((c) => hasTr(c.card, 'FORCE')).length;
+      if (n) readyRes(g, p, n);
+    },
+  });
+  // 假裝的秘密戰鬥：橫置一個友方單位；它每有一個不同面向，橫置同區域一個敵方單位
+  def('Secret Battle of Pretend', 'card', {
+    async event(g, p, inst) {
+      const f = await pick(g, p, inst, L('橫置一個友方單位', 'exhaust a friendly unit'), (u) => u.ctrl === p && !u.exhausted, { ctx: { op: 'exhaust' } });
+      if (!f) return;
+      g.exhaust(f);
+      const n = new Set(f.card.a || []).size;
+      const done = [];
+      for (let i = 0; i < n; i++) {
+        const t = await pick(g, p, inst, L(`橫置同區域一個敵方單位（${i + 1}/${n}）`, `exhaust an enemy unit in the same arena (${i + 1}/${n})`), (u) => u.ctrl !== p && u.arena === f.arena && !done.includes(u), { ctx: { op: 'exhaust' } });
+        if (!t) break;
+        done.push(t);
+        g.exhaust(t);
+      }
+    },
+  });
+  // 用原力感知：選一個數字，搜尋 5 張拿一張；費用等於數字的話可以給原力單位 3 個優勢
+  def('Sense Through the Force', 'card', {
+    async event(g, p, inst) {
+      const P = g.P(p);
+      const top5 = P.deck.slice(0, 5);
+      const costs = top5.map((c) => c.card.c || 0);
+      const best = costs.length ? costs.sort((a, b) => costs.filter((x) => x === b).length - costs.filter((x) => x === a).length)[0] : 0;
+      const labels = [...Array(10).keys()].map(String);
+      const num = await g.pickOption(p, `${N(inst)}：${L('選擇一個數字', 'choose a number')}`, labels, { ctx: { aiPick: Math.min(9, best) } });
+      const { pick: pk, rest } = await searchTop(g, p, inst, 5, () => true);
+      P.hand.push(...pk);
+      bottomRandom(g, p, rest);
+      if (pk[0] && (pk[0].card.c || 0) === num) {
+        const t = await pick(g, p, inst, L('可以給一個原力單位 3 個優勢代幣', 'you may give 3 Advantage tokens to a Force unit'), (u) => g.hasTrait(u, 'FORCE'), { optional: true, ctx: { op: 'buff', p: 3 } });
+        if (t) for (let i = 0; i < 3; i++) g.giveToken(t, 'Advantage');
+      }
+    },
+  });
+  // 分離主義先鋒號：對手選他控制的一個單位或基地，你可以對它造成 2 點
+  const harbinger = async (g, u) => {
+    const p = u.ctrl, q = 1 - p;
+    const r = await g.pickTarget(q, `${N(u)}：${L('選一個你控制的單位或基地（對手可以對它造成 2 點）', 'choose a unit or base you control (opponent may deal 2 damage to it)')}`, { units: g.P(q).units, bases: [q], ctx: { op: 'heal', n: 2 } });
+    if (!r || !(await may(g, p, u, L('造成 2 點傷害？', 'Deal 2 damage?')))) return;
+    if (r.unit) await g.damageUnit(r.unit, 2, { p, unit: u });
+    else g.damageBase(q, 2, { p, unit: u });
+  };
+  def('Separatist Harbinger', 'card', { whenPlayed: harbinger, onAttack: harbinger });
+  // 希恩連擊：打出一張原力單位（付費），本階段獲得伏擊；本階段下次受到傷害時防止 2 點
+  def('Shien Flurry', 'card', {
+    async event(g, p, inst) {
+      const r = await playFromHandF(g, p, inst, (c) => c.t === 'Unit' && hasTr(c, 'FORCE'), { kw: { Ambush: true } });
+      if (r && r.uid && g.findUnit(r.uid)) r.prevent2Phase = g.G.phaseId;
+    },
+  });
+  // 欣哈蒂的惡魔戰機：可以給一個單位 2 個優勢；不是被戰鬥傷害擊敗的話改給 3 個
+  def("Shin Hati's Fiend Fighter | Compact and Agile", 'card', {
+    async whenDefeated(g, u, why) {
+      const n = why && why.combat ? 2 : 3;
+      const t = await pick(g, u.ctrl, u, L(`可以給一個單位 ${n} 個優勢代幣`, `you may give ${n} Advantage tokens to a unit`), (x) => x.ctrl === u.ctrl, { optional: true, ctx: { op: 'buff', p: n } });
+      if (t) for (let i = 0; i < n; i++) g.giveToken(t, 'Advantage');
+    },
+  });
+  // 拆船廠（史詩行動）：磨 3 張，可以把其中一張放回牌庫頂
+  def('Shipbreaking Yard | Bracca', 'card', {
+    actions: [
+      {
+        text: L('史詩：磨 3 張，可以放回一張到牌庫頂', 'Epic: discard 3, may return one to top'),
+        can: (g, B) => !B.epicUsed && g.P(ctrlOf(B)).deck.length > 0,
+        async run(g, B) {
+          B.epicUsed = true;
+          const p = ctrlOf(B), P = g.P(p);
+          const cs = g.mill(p, 3);
+          const pk = cs.length ? await g.pickCards(p, `${N(B)}：${L('可以把一張放回牌庫頂', 'you may return one to the top of your deck')}`, cs, 0, 1) : [];
+          for (const c of pk) {
+            P.discard = P.discard.filter((x) => x !== c);
+            P.deck.unshift(c);
+          }
+        },
+      },
+    ],
+  });
+  // 先開槍：攻擊 +1/+0，先造成戰鬥傷害
+  def('Shoot First', 'card', {
+    async event(g, p, inst) {
+      await attackWith(g, p, inst, () => true, () => ({ power: 1, strikeFirst: true }));
+    },
+  });
+  // 泰迪里姆號：磨 1 張；奇數費用的話可以給另一個單位經驗
+  def('Shuttle Tydirium | Fly Casual', 'card', {
+    async onAttack(g, u) {
+      const [c] = g.mill(u.ctrl, 1);
+      if (!c || !odd(c.card)) return;
+      const t = await pick(g, u.ctrl, u, L('可以給另一個單位經驗代幣', 'you may give an Experience token to another unit'), (x) => x !== u, { optional: true, ctx: { op: 'buff', p: 1, h: 1 } });
+      if (t) g.giveExp(t, 1);
+    },
+  });
+  // 斯萊摩爾（領袖）：場上有 4 個以上橫置單位才能建立間諜
+  def('Sly Moore | Cipher in the Dark', 'leader', {
+    actions: [{ text: L('4 個以上橫置單位：建立間諜', '4+ exhausted units: create a Spy'), can: (g, Ld) => !Ld.exhausted && g.canPay(ctrlOf(Ld), 1) && g.allUnits().filter((u) => u.exhausted).length >= 4, run(g, Ld) { const p = ctrlOf(Ld); Ld.exhausted = true; g.pay(p, 1); g.createToken(p, 'Spy', 1); } }],
+  });
+  // 史諾克（黑暗崛起）：對其他每個單位 4 點，每有友方單位因此被擊敗抽一張
+  def('Supreme Leader Snoke | Darkness Rising', 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      const mine = g.P(p).units.filter((x) => x !== u).map((x) => x.uid);
+      for (const x of g.allUnits().filter((x) => x !== u)) if (g.findUnit(x.uid)) await g.damageUnit(x, 4, { p, unit: u });
+      await g.checkState();
+      const n = mine.filter((id) => !g.findUnit(id)).length;
+      if (n) g.draw(p, n);
+    },
+  });
+  // 史諾克（權力之座）：給友方反派單位中戰力最高的單位經驗
+  const snokeExp = async (g, p, src) => {
+    const vs = g.P(p).units.filter((u) => (u.card.a || []).includes('Villainy'));
+    if (!vs.length) return;
+    const mx = Math.max(...vs.map((u) => g.power(u)));
+    const t = await pick(g, p, src, L('給戰力最高的友方反派單位經驗', 'give Experience to your most powerful Villainy unit'), (u) => vs.includes(u) && g.power(u) === mx, { ctx: { op: 'buff', p: 1, h: 1 } });
+    if (t) g.giveExp(t, 1);
+  };
+  def('Supreme Leader Snoke | In the Seat of Power', 'leader', {
+    actions: [{ text: L('給最強反派單位經驗', 'Give Experience to the most powerful Villainy unit'), can: (g, Ld) => !Ld.exhausted && g.canPay(ctrlOf(Ld), 1) && g.P(ctrlOf(Ld)).units.some((u) => (u.card.a || []).includes('Villainy')), async run(g, Ld) { const p = ctrlOf(Ld); Ld.exhausted = true; g.pay(p, 1); await snokeExp(g, p, Ld); } }],
+  });
+  def('Supreme Leader Snoke | In the Seat of Power', 'unit', { onAttack: (g, u) => snokeExp(g, u.ctrl, u) });
+  // 希娜拉珊：每個友方單位重整一個友方資源
+  def('Synara San | Harboring a Secret', 'card', {
+    onAttack(g, u) {
+      readyRes(g, u.ctrl, g.P(u.ctrl).units.length);
+    },
+  });
+  // 標記器：可以攻擊；賞金獵人 +2/+0
+  def('Target Tagger', 'card', {
+    async whenPlayed(g, u) {
+      await attackWith(g, u.ctrl, u, () => true, (a) => (g.hasTrait(a, 'BOUNTY HUNTER') ? { power: 2 } : {}), { optional: true });
+    },
+  });
+  // 提卡：選一項：給一個單位哨兵，或讓一個單位失去哨兵（本階段）
+  def("Teeka | You're in Luck", 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      const enemySent = g.P(1 - p).units.some((x) => g.has(x, 'Sentinel'));
+      const i = await g.pickOption(p, `${N(u)}：${L('選擇一項', 'choose one')}`, [L('給一個單位哨兵', 'Give a unit Sentinel'), L('一個單位失去哨兵', 'A unit loses Sentinel')], { ctx: { aiPick: enemySent ? 1 : 0 } });
+      if (i === 1) {
+        const t = await pick(g, p, u, L('讓一個單位失去哨兵', 'a unit loses Sentinel'), (x) => g.has(x, 'Sentinel'), { ctx: { op: 'debuff' } });
+        if (t) t.loseKwPhase = { phaseId: g.G.phaseId, kws: [...((t.loseKwPhase && t.loseKwPhase.phaseId === g.G.phaseId && t.loseKwPhase.kws) || []), 'Sentinel'] };
+      } else {
+        const t = await pick(g, p, u, L('給一個單位哨兵', 'give a unit Sentinel'), (x) => x.ctrl === p, { ctx: { op: 'buff' } });
+        if (t) g.buff(t, 0, 0, 'phase', { Sentinel: true });
+      }
+    },
+  });
+  // 暴風突擊：本階段你對敵方基地造成過傷害 → 對每個敵方太空單位 2 點
+  def('Tempest Assault', 'card', {
+    async event(g, p) {
+      if (!(g.G.baseHits || []).some((h) => h.p === 1 - p && h.phaseId === g.G.phaseId)) return;
+      for (const u of g.P(1 - p).units.filter((x) => x.arena === 'Space')) if (g.findUnit(u.uid)) await g.damageUnit(u, 2, { p });
+    },
+  });
+
+  // ===================== 第 4 批：T～Z =====================
+  // 議長穿梭機：控制 Chancellor Palpatine（領袖或單位）時，可以給一個單位經驗
+  def("The Chancellor's Shuttle | Grim Harbinger", 'card', {
+    async whenDefeated(g, u) {
+      if (!controlsNamed(g, u.ctrl, 'Chancellor Palpatine')) return;
+      const t = await pick(g, u.ctrl, u, L('可以給一個單位經驗代幣', 'you may give an Experience token to a unit'), () => true, { optional: true, ctx: { op: 'buff', p: 1, h: 1 } });
+      if (t) g.giveExp(t, 1);
+    },
+  });
+  // 委託人：本階段建立過代幣 → 橫置一個敵方單位
+  const clientEx = async (g, p, src) => {
+    if (!tokenCreatedThisPhase(g, p)) return;
+    const t = await pick(g, p, src, L('橫置一個敵方單位', 'exhaust an enemy unit'), (u) => u.ctrl !== p, { ctx: { op: 'exhaust' } });
+    if (t) g.exhaust(t);
+  };
+  def('The Client | Please Lower Your Blaster', 'leader', {
+    actions: [{ text: L('建立過代幣：橫置敵方單位', 'If you created a token: exhaust an enemy unit'), can: (g, Ld) => !Ld.exhausted && tokenCreatedThisPhase(g, ctrlOf(Ld)) && g.P(1 - ctrlOf(Ld)).units.length > 0, async run(g, Ld) { Ld.exhausted = true; await clientEx(g, ctrlOf(Ld), Ld); } }],
+  });
+  def('The Client | Please Lower Your Blaster', 'unit', { onAttack: (g, u) => clientEx(g, u.ctrl, u) });
+  // 精英小隊：打出時／這個單位受到傷害時，可以對另一個獨特單位造成 2 點
+  const eliteSquad = async (g, u) => {
+    if (!g.findUnit(u.uid)) return;
+    await dealTo(g, u.ctrl, u, 2, (x) => x !== u && !!x.card.u, { optional: true });
+  };
+  def('The Elite Squad | Neutralizing Insurgents', 'card', {
+    whenPlayed: eliteSquad,
+    async onEvent(g, self, ev) {
+      if (ev.type === 'damage' && ev.uid === self.uid && ev.n > 0) await eliteSquad(g, self);
+    },
+  });
+  // 審判官 TIE：手牌 4 張以上的玩家各棄一張
+  def("The Inquisitor's TIE | Would Rather Win", 'card', {
+    async onAttack(g, u) {
+      for (const q of [u.ctrl, 1 - u.ctrl]) if (g.P(q).hand.length >= 4) await g.discardFromHand(q, 1);
+    },
+  });
+  // 卡昆的沙拉克：把棄牌堆一個單位放牌庫底，對敵方地面單位造成等於它戰力的傷害
+  def('The Sarlacc of Carkoon | Horror of the Dune Sea', 'card', {
+    async onAttack(g, u) {
+      const p = u.ctrl, P = g.P(p);
+      const us = P.discard.filter((c) => c.card.t === 'Unit');
+      if (!us.length) return;
+      const c = (await g.pickCards(p, `${N(u)}：${L('把棄牌堆一個單位放到牌庫底', 'put a unit from your discard pile on the bottom of your deck')}`, us, 1, 1))[0] || us[0];
+      P.discard = P.discard.filter((x) => x !== c);
+      P.deck.push(c);
+      const n = c.card.p || 0;
+      if (n > 0) await dealTo(g, p, u, n, (x) => x.ctrl !== p && x.arena === 'Ground');
+    },
+  });
+  // 學生指導師父：友方單位本階段 +1/+0，每有一個戰力比它低的其他友方單位
+  def('The Student Guides the Master', 'card', {
+    async event(g, p, inst) {
+      const cnt = (u) => g.P(p).units.filter((x) => x !== u && g.power(x) < g.power(u)).length;
+      const t = await pick(g, p, inst, L('選一個友方單位（每個戰力比它低的其他友方單位 +1/+0）', 'choose a friendly unit (+1/+0 per other friendly unit with less power)'), (u) => u.ctrl === p, { ctx: { op: 'buff', p: 2 } });
+      if (t) {
+        const n = cnt(t);
+        if (n) g.buff(t, n, 0, 'phase');
+      }
+    },
+  });
+  // 戰士（領袖）：花 1，打出一張戰力 3 以下的手牌單位（付費），本階段獲得伏擊
+  def('The Warrior | Deft Duelist', 'leader', {
+    actions: [{ text: L('打出戰力 3 以下的單位（獲得伏擊）', 'Play a unit with 3 or less power (gains Ambush)'), can: (g, Ld) => !Ld.exhausted && g.canPay(ctrlOf(Ld), 1) && g.P(ctrlOf(Ld)).hand.some((c) => c.card.t === 'Unit' && (c.card.p || 0) <= 3), async run(g, Ld) { const p = ctrlOf(Ld); Ld.exhausted = true; g.pay(p, 1); await playFromHandF(g, p, Ld, (c) => c.t === 'Unit' && (c.p || 0) <= 3, { kw: { Ambush: true } }); } }],
+  });
+  // 納布安全部隊：對手控制升級的話，給一個單位經驗
+  def('Theed Security', 'card', {
+    async whenPlayed(g, u) {
+      if (!g.P(1 - u.ctrl).units.some((x) => x.upgrades.length)) return;
+      const t = await pick(g, u.ctrl, u, L('給一個單位經驗代幣', 'give an Experience token to a unit'), () => true, { ctx: { op: 'buff', p: 1, h: 1 } });
+      if (t) g.giveExp(t, 1);
+    },
+  });
+  // 熱雷管：裝備者被擊敗時如果是就緒的，對每個敵方地面單位 2 點
+  def('Thermal Detonator', 'card', {
+    grantFor: () => ({
+      async whenDefeated(g, u) {
+        if (u.exhausted) return;
+        for (const x of g.P(1 - u.ctrl).units.filter((x) => x.arena === 'Ground')) if (g.findUnit(x.uid)) await g.damageUnit(x, 2, { p: u.ctrl });
+      },
+    }),
+  });
+  // 他們討厭那艘船：對手建立 2 個 TIE 並重置；然後打出一張載具單位，少 3 費
+  def('They Hate That Ship', 'card', {
+    async event(g, p, inst) {
+      for (const t of g.createToken(1 - p, 'TIE Fighter', 2)) g.ready(t);
+      await playFromHandF(g, p, inst, (c) => c.t === 'Unit' && hasTr(c, 'VEHICLE'), { discount: 3 });
+    },
+  });
+  // 三姊（復仇循環）：可以造成 2 點；那個單位的控制者可以造成 3 點；再來的控制者可以造成 4 點
+  def('Third Sister | Cycle of Vengeance', 'card', {
+    async whenPlayed(g, u) {
+      let who = u.ctrl;
+      for (const n of [2, 3, 4]) {
+        const t = await g.pickUnit(who, `${N(u)}：${L(`可以對一個單位造成 ${n} 點傷害`, `you may deal ${n} damage to a unit`)}`, () => true, { optional: true, ctx: { op: 'damage', n } });
+        if (!t) return;
+        const c = t.ctrl;
+        await g.damageUnit(t, n, { p: who });
+        who = c;
+      }
+    },
+  });
+  // 及時增援：選一個對手，他每 2 個資源你建立一個 X 翼代幣，本階段獲得哨兵
+  def('Timely Reinforcements', 'card', {
+    event(g, p) {
+      const n = Math.floor(g.P(1 - p).resources.length / 2);
+      for (const t of g.createToken(p, 'X-Wing', n)) g.buff(t, 0, 0, 'phase', { Sentinel: true });
+    },
+  });
+  // 相信你的直覺：使用原力；這麼做的話攻擊 +2/+0 先造成傷害
+  def('Trust Your Instincts', 'card', {
+    async event(g, p, inst) {
+      if (!g.P(p).force) return;
+      g.useForce(p);
+      await attackWith(g, p, inst, () => true, () => ({ power: 2, strikeFirst: true }));
+    },
+  });
+  // 臥底行動：重置一個本階段打出的單位；費用 3 以下的話建立間諜
+  def('Undercover Operation', 'card', {
+    async event(g, p, inst) {
+      const ids = new Set((g.G.playLog || []).filter((x) => x.phaseId === g.G.phaseId).map((x) => x.uid));
+      const t = await pick(g, p, inst, L('重置一個本階段打出的單位', 'ready a unit that was played this phase'), (u) => ids.has(u.uid), { ctx: { op: 'ready' } });
+      if (!t) return;
+      g.ready(t);
+      if ((t.card.c || 0) <= 3) g.createToken(p, 'Spy', 1);
+    },
+  });
+  // 無拘野心：裝備者身上每張不叫 Advantage 的升級（包括這張）給一個優勢
+  def('Unfettered Ambition', 'card', {
+    whenPlayed(g, up, t) {
+      if (!t || !g.findUnit(t.uid)) return;
+      const n = t.upgrades.filter((x) => x.card.n !== 'Advantage').length;
+      for (let i = 0; i < n; i++) g.giveToken(t, 'Advantage');
+    },
+  });
+  // 目標一致：每個名稱不同的友方單位，讓你所有單位 +1/+1
+  def('Unity of Purpose', 'card', {
+    event(g, p) {
+      const n = new Set(g.P(p).units.map((u) => u.card.n)).size;
+      if (n) for (const u of g.P(p).units) g.buff(u, n, n, 'phase');
+    },
+  });
+  // 范恩：擊敗一張友方升級 → 2 點傷害
+  const friendlyUps = (g, p) => {
+    const out = [];
+    for (const h of g.allUnits()) for (const up of h.upgrades) if (up.owner === p && !up.leaderPilot) out.push({ uid: up.uid, card: up.card, host: h, up });
+    return out;
+  };
+  const vaneCost = async (g, p, src, optional) => {
+    const pool = friendlyUps(g, p);
+    if (!pool.length) return false;
+    const pk = await g.pickCards(p, `${N(src)}：${L('擊敗一張友方升級', 'defeat a friendly upgrade')}`, pool, optional ? 0 : 1, 1);
+    if (!pk.length) return false;
+    g.removeUpgrade(pk[0].host, pk[0].up);
+    g.log('logDefeat', pk[0].card.n);
+    await g.checkState();
+    return true;
+  };
+  def('Vane | Quarrelsome Pirate', 'leader', {
+    actions: [{ text: L('擊敗友方升級：對基地 2 點', 'Defeat a friendly upgrade: 2 damage to a base'), can: (g, Ld) => !Ld.exhausted && friendlyUps(g, ctrlOf(Ld)).length > 0, async run(g, Ld) { const p = ctrlOf(Ld); Ld.exhausted = true; if (!(await vaneCost(g, p, Ld, false))) return; const b = await pickBase(g, p, Ld, true); g.damageBase(b, 2, { p }); } }],
+  });
+  def('Vane | Quarrelsome Pirate', 'unit', {
+    async onAttack(g, u, atk) {
+      const p = u.ctrl;
+      if (!(await vaneCost(g, p, u, true))) return;
+      const d = atk && atk.defender && g.findUnit(atk.defender.uid) ? [atk.defender] : [];
+      const r = await g.pickTarget(p, `${N(u)}：${L('對防守單位或一個基地造成 2 點', 'deal 2 damage to the defending unit or a base')}`, { units: d, bases: [1 - p, p], ctx: { op: 'damage', n: 2 } });
+      if (r && r.unit) await g.damageUnit(r.unit, 2, { p, unit: u });
+      else if (r && r.base != null) g.damageBase(r.base, 2, { p, unit: u });
+    },
+  });
+  // 齊射：友方單位對敵方單位造成等於它突襲值的傷害
+  def('Volley Fire', 'card', {
+    async event(g, p, inst) {
+      const raid = (u) => +((g.kw(u) || {}).Raid || 0);
+      const s = await pick(g, p, inst, L('選一個有突襲的友方單位', 'choose a friendly unit with Raid'), (u) => u.ctrl === p && raid(u) > 0, { ctx: { op: 'buff' } });
+      if (!s) return;
+      await dealTo(g, p, inst, raid(s), (u) => u.ctrl !== p);
+    },
+  });
+  // 瓦托：對手選一項：你給友方單位經驗，或你抽一張
+  def('Watto', 'card', {
+    async onAttack(g, u) {
+      const p = u.ctrl;
+      const i = await g.pickOption(1 - p, `${N(u)}：${L('替對手選一項', 'choose one for your opponent')}`, [L('對手給一個友方單位經驗', 'They give an Experience token to a friendly unit'), L('對手抽一張', 'They draw a card')], { ctx: { aiPick: 0 } });
+      if (i === 1) return g.draw(p, 1);
+      const t = await pick(g, p, u, L('給一個友方單位經驗代幣', 'give an Experience token to a friendly unit'), (x) => x.ctrl === p, { ctx: { op: 'buff', p: 1, h: 1 } });
+      if (t) g.giveExp(t, 1);
+    },
+  });
+  // 此刻即是時候：從資源打出一張有密謀的卡（付費），然後把牌庫頂放進資源
+  def('When Has Become Now', 'card', {
+    async event(g, p, inst) {
+      const P = g.P(p);
+      const ok = P.resources.filter((r) => (r.card.kw || []).includes('Plot'));
+      if (ok.length) {
+        const pk = await g.pickCards(p, `${N(inst)}：${L('從資源打出一張有密謀的卡', 'play a card with Plot from your resources')}`, ok, 0, 1);
+        if (pk.length && g.canPay(p, g.costOf(p, pk[0].card, { from: 'resource' }))) await g.playCard(p, pk[0].uid, 'resource');
+      }
+      g.resourceTop(p);
+    },
+  });
+  // 一網打盡：攻擊；這次攻擊的溢出傷害可以造成給同區域另一個單位
+  def('Wipe Them Out', 'card', {
+    async event(g, p, inst) {
+      let pre = null;
+      const r = await attackWith(g, p, inst, () => true, () => ({}), { onAttack: (atk) => { if (atk.defender && atk.defender.uid) pre = { d: atk.defender, rem: g.remaining(atk.defender), shield: atk.defender.upgrades.some((x) => x.card.n === 'Shield') }; } });
+      if (!r || !r.a || !pre || pre.shield || g.findUnit(pre.d.uid)) return;
+      const ex = g.power(r.a) - pre.rem;
+      if (ex <= 0) return;
+      await dealTo(g, p, inst, ex, (u) => u.arena === pre.d.arena && u !== r.a, { optional: true });
+    },
+  });
+  // 瑞克（摧毀帝國）：每個玩家選自己的一個單位，各受 3 點
+  def('Wrecker | Wrecking the Empire', 'card', {
+    async whenPlayed(g, u) {
+      const ch = [];
+      for (const q of [u.ctrl, 1 - u.ctrl]) {
+        const t = await g.pickUnit(q, `${N(u)}：${L('選一個你控制的單位（受到 3 點傷害）', 'choose a unit you control (it takes 3 damage)')}`, (x) => x.ctrl === q, { ctx: { op: 'sacrifice' } });
+        if (t) ch.push(t);
+      }
+      for (const t of ch) if (g.findUnit(t.uid)) await g.damageUnit(t, 3, { p: u.ctrl, unit: u });
+    },
+  });
+  // 你已經安全了，孩子：擊敗剩餘血量 3 以下的敵方太空單位；對手沒有太空單位的話可以給經驗
+  def("You're All Clear, Kid", 'card', {
+    async event(g, p, inst) {
+      const t = await pick(g, p, inst, L('擊敗一個剩餘血量 3 以下的敵方太空單位', 'defeat an enemy space unit with 3 or less remaining HP'), (u) => u.ctrl !== p && u.arena === 'Space' && g.remaining(u) <= 3, { ctx: { op: 'defeat' } });
+      if (!t) return;
+      await g.defeat(t);
+      if (g.findUnit(t.uid) || g.P(1 - p).units.some((u) => u.arena === 'Space')) return;
+      const x = await pick(g, p, inst, L('可以給一個單位經驗代幣', 'you may give an Experience token to a unit'), () => true, { optional: true, ctx: { op: 'buff', p: 1, h: 1 } });
+      if (x) g.giveExp(x, 1);
+    },
+  });
+  // 你是我唯一的希望：看牌庫頂，可以打出它，少 5 費；基地剩 5 血以下的話免費
+  def("You're My Only Hope", 'card', {
+    async event(g, p, inst) {
+      const P = g.P(p);
+      const c = P.deck[0];
+      if (!c) return;
+      await g.showCards(p, [c], `${N(inst)}：${L('牌庫頂', 'top of your deck')}`);
+      const free = (P.base.card.h || 0) - (P.base.damage || 0) <= 5;
+      if (!free && !g.canPay(p, Math.max(0, g.costOf(p, c.card) - 5))) return;
+      if (!(await may(g, p, inst, L(`打出 ${c.card.n}${free ? '（免費）' : '（少 5 費）'}？`, `Play ${c.card.n}${free ? ' for free' : ' for 5 less'}?`)))) return;
+      P.deck.shift();
+      P.hand.push(c);
+      await g.playCard(p, c.uid, 'hand', free ? { free: true } : { discount: 5 });
     },
   });
 
