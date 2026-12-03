@@ -1888,6 +1888,19 @@
       if (t.ctrl !== p) SWU.FX2.takeControl(g, t, p);
     },
   });
+  def('Poe Dameron | One Hell of a a Pilot', 'card', {
+    // 當單位打出時：建立 X-Wing 衍生物，然後可以把這個單位當升級裝到沒有駕駛員的友方載具上
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      g.createToken(p, 'X-Wing');
+      const hosts = g.P(p).units.filter((x) => x !== u && g.hasTrait(x, 'VEHICLE') && !hasPilot(g, x));
+      if (!hosts.length) return;
+      const t = await g.pickUnit(p, L('Poe Dameron：可以把他當駕駛員裝到一個沒有駕駛員的友方載具上（略過＝留在場上當單位）', 'Poe Dameron: you may attach him as a Pilot upgrade to a friendly Vehicle without a Pilot'), (x) => hosts.includes(x), { optional: true });
+      if (!t || !g.findUnit(u.uid)) return;
+      makePilotUpgrade(g, t, u);
+      g.queueEv({ type: 'attach', u: t });
+    },
+  });
   def('Pantoran Starship Thief', 'pilot', {
     // 「這張升級離開單位時：那個單位的擁有者取回控制權」
     upWhenDefeated(g, up, host) {
