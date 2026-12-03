@@ -1030,7 +1030,7 @@
     SWU.addStrings('zh', { logFxReady: '{0} 重整了（轉正）', logFxExhaust: '{0} 被橫置' });
     SWU.addStrings('en', { logFxReady: '{0} is readied', logFxExhaust: '{0} is exhausted' });
   }
-  const HARMFUL = { damage: true, defeat: true, exhaust: true, bounce: true, capture: true };
+  const HARMFUL = { damage: true, defeat: true, exhaust: true, bounce: true, capture: true, takeControl: true };
   // 「You may …」：目標是固定的（這個單位／那個單位／每個／基地），不會跳出選目標的畫面，
   // 所以先問要不要發動（玩家按「否」＝不發動；AI 用 mayFx 判斷划不划算）
   async function resolve(ctx, st, tspec) {
@@ -1358,7 +1358,10 @@
         let owner = p;
         if (st.who === 'prevCtrl' && ctx.prev && ctx.prev[0]) owner = ctx.prev[0].ctrl != null ? ctx.prev[0].ctrl : p;
         if (st.who === 'opp') owner = 1 - p;
-        ctx.prev = g.createToken(owner, st.name, st.n || 1);
+        // n 可能是算式（例如 Pre Vizsla「每擊敗一個就建立一個」= {x:'prevCount'}），要先算成數字
+        const cnt = st.n && typeof st.n === 'object' ? amt(ctx, st.n) : st.n || 1;
+        if (!(cnt > 0)) return false;
+        ctx.prev = g.createToken(owner, st.name, cnt);
         return true;
       }
       case 'resourceTop':
