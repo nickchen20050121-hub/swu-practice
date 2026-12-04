@@ -644,7 +644,7 @@
     6: { smart: { initFix: true, attackFirst: 0.5, rollout: 20, top: 14, risk: 0.3, samples: 2, h2: true, tA: 5000, tB: 10000 } },
     7: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, samples: 2, h2: true, tA: 6000, tB: 14000 } },
     // 8（2026-11-25 柏偉要求）：作弊，推演時直接用真實的對手手牌和雙方牌庫順序（不重洗、不猜）
-    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true } },
+    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true, resPlot: 4 } },
   };
   H.randomAct = function (g, p, acts) {
     const real = acts.filter((a) => !a.manual && a.type !== 'manualAbility' && a.type !== 'manualLeader');
@@ -820,6 +820,9 @@
           if (c.t === 'Upgrade') v -= 1;
           if (c.t === 'Event' && /^Defeat|damage/i.test(c.tx || '') && !g.opp(p).units.length) v -= 1;
           if (needLeader) v -= 0.5;
+          // Plot：領袖還沒部署時，Plot 卡優先放資源（部署領袖時可以從資源區打出，等於多一張牌）
+          const rpl = H.cfg && H.cfg.resPlot != null ? H.cfg.resPlot : 0;
+          if (rpl && !L.deployed && /^Plot/m.test(c.tx || '')) v -= rpl;
           // 高手習慣：解場／清場／奪取這類「答案牌」留在手上，不要當資源蓋掉
           const rk = H.cfg && H.cfg.resKey != null ? H.cfg.resKey : 0;
           if (rk && cost > R && (c.t === 'Event' || c.t === 'Unit') && /\bdefeat (all|each|a|an|up to)\b|take control of/i.test(c.tx || '')) v += rk;
