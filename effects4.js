@@ -2580,7 +2580,8 @@
   def('Morgan Elsbeth | Following the Call', 'unit', {
     onAttack(g, u) {
       const p = u.ctrl;
-      g.addNext(p, { f: (c) => c.t === 'Unit' && g.P(p).units.some((x) => sharesKw(g, c, x)), n: 1, phaseId: g.G.phaseId });
+      // 柏偉 2026-12-04：嚴格限定「下一個」打出的單位；不符合條件也會用掉
+      g.addNext(p, { f: (c) => c.t === 'Unit' && g.P(p).units.some((x) => sharesKw(g, c, x)), n: 1, phaseId: g.G.phaseId, strictUnit: true });
     },
   });
   // 摩根艾斯貝絲（真實的故事）：翻開牌庫頂；費用 6 以上就抽，否則棄掉
@@ -3434,7 +3435,18 @@
   def('Wipe Them Out', 'card', {
     async event(g, p, inst) {
       let pre = null;
-      const r = await attackWith(g, p, inst, () => true, () => ({}), { onAttack: (atk) => { if (atk.defender && atk.defender.uid) pre = { d: atk.defender, rem: g.remaining(atk.defender), shield: atk.defender.upgrades.some((x) => x.card.n === 'Shield') }; } });
+      let toUnit = true;
+      const r = await attackWith(g, p, inst, () => true, () => ({}), { onAttack: async (atk) => {
+        if (!(atk.defender && atk.defender.uid)) return;
+        pre = { d: atk.defender, rem: g.remaining(atk.defender), shield: atk.defender.upgrades.some((x) => x.card.n === 'Shield') };
+        // 攻擊者有 Overwhelm：溢出傷害二選一（打基地或打同區另一個單位），不會兩邊都打（柏偉 2026-12-04）
+        if (g.has(atk.attacker, 'Overwhelm')) {
+          const i = await g.pickOption(p, `${N(inst)}：${L('溢出傷害要打哪裡？', 'Where should the excess damage go?')}`, [L('同區另一個單位', 'Another unit in the same arena'), L('對手基地（Overwhelm）', "Opponent's base (Overwhelm)")], { ctx: { aiPick: 0 } });
+          toUnit = i !== 1;
+          if (toUnit) atk.noOverwhelm = true;
+        }
+      } });
+      if (!toUnit) return;
       if (!r || !r.a || !pre || pre.shield || g.findUnit(pre.d.uid)) return;
       const ex = g.power(r.a) - pre.rem;
       if (ex <= 0) return;
@@ -3476,6 +3488,75 @@
       P.deck.shift();
       P.hand.push(c);
       await g.playCard(p, c.uid, 'hand', free ? { free: true } : { discount: 5 });
+    },
+  });
+
+
+  // ===================== 2026-12-04 柏偉確認的規則判定 =====================
+  // 波加（忠誠的瓦拉克蜥）：打出時／被擊敗時：選棄牌堆一個不叫 Boga 的非載具單位；本階段你可以從棄牌堆打出它，少 1 費（要用自己的行動打）
+  {
+    const boga = async (g, p, src) => {
+      const P = g.P(p);
+      const ok = P.discard.filter((c) => c.card.t === 'Unit' && !(c.card.tr || []).includes('VEHICLE') && c.card.n !== 'Boga');
+      if (!ok.length) return;
+      const pk = await g.pickCards(p, `${N(src)}：${L('選棄牌堆一個非載具單位（本階段可以從棄牌堆打出，少 1 費）', 'Choose a non-Vehicle unit in your discard pile (you may play it from there this phase for 1 less)')}`, ok, 1, 1);
+      if (!pk.length) return;
+      (P.discardPlays = P.discardPlays || []).push({ uid: pk[0].uid, phaseId: g.G.phaseId, discount: 1 });
+      g.log('logNote', `${src.card.n}: ${pk[0].card.n}`);
+    };
+    def('Boga | Loyal Varactyl', 'card', {
+      async whenPlayed(g, u) { await boga(g, u.ctrl, u); },
+      async whenDefeated(g, snap) { await boga(g, snap.ctrl, snap); },
+    });
+  }
+  // 辛．德拉利格：打出時可以從手牌免費打一張光劍升級「在這個單位上」；這麼做的話重置他
+  def('Cin Drallig | Esteemed Blademaster', 'card', {
+    async whenPlayed(g, u) {
+      const p = u.ctrl;
+      if (!g.findUnit(u.uid)) return;
+      const P = g.P(p);
+      const ok = P.hand.filter((c) => c.card.t === 'Upgrade' && (c.card.tr || []).includes('LIGHTSABER') && g.upgradeTargets(p, c.card).includes(u));
+      if (!ok.length) return;
+      const pk = await g.pickCards(p, `${N(u)}：${L('可以免費打一張光劍升級在他身上（之後重置他）', 'You may play a Lightsaber upgrade on him for free (then ready him)')}`, ok, 0, 1);
+      if (!pk.length) return;
+      await g.playCard(p, pk[0].uid, 'hand', { free: true, target: u });
+      if (g.findUnit(u.uid) && u.upgrades.some((x) => x.uid === pk[0].uid)) g.ready(u);
+    },
+  });
+  // 逮捕：你的基地俘虜一個敵方非領袖單位；重整階段開始時它的擁有者救回（橫置回場）
+  def('Arrest', 'card', {
+    async event(g, p, inst) {
+      const t = await pick(g, p, inst, L('你的基地俘虜一個敵方非領袖單位', 'Your base captures an enemy non-leader unit'), (u) => u.ctrl !== p && !g.isLeaderUnit(u), { ctx: { op: 'capture' } });
+      if (!t) return;
+      const base = g.P(p).base;
+      g.capture(base, t);
+      if (!(base.captured || []).some((c) => c.uid === t.uid)) return;
+      const round = g.G.round;
+      (g.G.delayed = g.G.delayed || []).push({ at: 'regroupStart', round, run: (g2) => {
+        const B = g2.P(p).base;
+        const mine = (B.captured || []).filter((c) => c.uid === t.uid);
+        if (!mine.length) return;
+        B.captured = (B.captured || []).filter((c) => c.uid !== t.uid);
+        const tmp = { captured: mine };
+        g2.rescue(tmp);
+      } });
+    },
+  });
+  // 坎托諾：附著單位獲得「攻擊結束時：看牌庫頂；費用 2 以下可以免費打出」（攻擊者被打死也照樣觸發；不打就留在牌庫頂）
+  def('Camtono', 'card', {
+    attachedOnAttack(g, up, a, atk) {
+      const p = a.ctrl;
+      (atk.endHooks = atk.endHooks || []).push(async () => {
+        const P = g.P(p);
+        const top = P.deck[0];
+        if (!top) return;
+        if (g.io[p] && g.io[p].isHuman && g.showCards) await g.showCards(p, [top], L('坎托諾：牌庫頂', 'Camtono: top of your deck'));
+        if ((top.card.c || 0) > 2 || !['Unit', 'Event', 'Upgrade'].includes(top.card.t)) return;
+        if (top.card.t === 'Upgrade' && !/^Fortify/m.test(top.card.tx || '') && !g.upgradeTargets(p, top.card).length) return;
+        if (!(await may(g, p, { card: up.card }, L(`要免費打出 ${N(top)} 嗎？`, `Play ${top.card.n} for free?`)))) return;
+        P.deck.shift();
+        await g.playCard(p, top.uid, 'deck', { inst: top, free: true });
+      });
     },
   });
 
