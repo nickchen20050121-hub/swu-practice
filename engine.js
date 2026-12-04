@@ -770,6 +770,26 @@
       }
       return out.concat(rest);
     }
+    // 同一時機的多個觸發：玩家自己排順序（一次選一個先結算）；電腦照預設順序
+    async runOrdered(p, steps, prompt) {
+      steps = steps.filter(Boolean);
+      if (steps.length > 1 && this.io[p] && this.io[p].isHuman) {
+        const rest = [...steps];
+        while (rest.length > 1) {
+          const i = await this.pickOption(p, prompt || (SWU.lang === 'en' ? 'Choose which ability resolves next' : '選擇先結算哪一個能力'), rest.map((x) => x.label));
+          const [st] = rest.splice(i < 0 ? 0 : i, 1);
+          await st.run();
+        }
+        await rest[0].run();
+      } else for (const st of steps) await st.run();
+    }
+    // 同時被擊敗的單位：先全部離場，再結算觸發；first（攻擊方／行動玩家）的觸發先全部解完，再輪到對手
+    async defeatBatch(units, whyOf, first) {
+      const q = [];
+      for (const u of units) if (this.findUnit(u.uid)) await this.defeat(u, { ...whyOf(u), defer: q });
+      const f = first == null ? (this.G.active == null ? 0 : this.G.active) : first;
+      for (const t of [...q.filter((x) => x.p === f), ...q.filter((x) => x.p !== f)]) await t.run();
+    }
     async pickOption(p, prompt, labels, opts = {}) {
       const options = labels.map((l, i) => ({ id: i, label: l }));
       const r = await this.choose(p, { kind: 'option', prompt, options, min: opts.optional ? 0 : 1, max: 1, forceAsk: true, ctx: opts.ctx });
@@ -1127,15 +1147,23 @@
       // When Defeated
       const snapshot = { ...u, defeatedByCombat: wasCombat };
       const noWD = this.allUnits().some((x) => x.card.key === 'Razor Crest | Stay Off the Ice' && !this.isBlank(x)) || (u.card.key === 'Razor Crest | Stay Off the Ice' && !this.isBlank(u));
+      const why2 = { ...why };
+      delete why2.defer;
+      const trig = [];
       if (e && e.whenDefeated && noWD) {
         // 失去「被擊敗時」能力
       } else if (e && e.whenDefeated) {
-        await this.safe(() => e.whenDefeated(this, snapshot, why));
-        await this.fire(ctrl, 'onUsedWhenDefeated', snapshot, () => this.safe(() => e.whenDefeated(this, snapshot, why)));
-      } else if (!e || !e.implemented) await this.unimplemented(u, 'When Defeated', ctrl);
-      await this.collectBounty(snapshot, e, 1 - ctrl);
-      // 其他卡的「當敵方單位被擊敗」
-      for (const q of [ctrl, 1 - ctrl]) await this.fire(q, 'onAnyDefeated', snapshot);
+        trig.push({ p: ctrl, run: async () => {
+          await this.safe(() => e.whenDefeated(this, snapshot, why2));
+          await this.fire(ctrl, 'onUsedWhenDefeated', snapshot, () => this.safe(() => e.whenDefeated(this, snapshot, why2)));
+        } });
+      } else if (!e || !e.implemented) trig.push({ p: ctrl, run: () => this.unimplemented(u, 'When Defeated', ctrl) });
+      // 賞金由對手收（是對手的觸發）
+      trig.push({ p: 1 - ctrl, run: () => this.collectBounty(snapshot, e, 1 - ctrl) });
+      // 其他卡的「當（敵方）單位被擊敗」
+      for (const q of [ctrl, 1 - ctrl]) trig.push({ p: q, run: () => this.fire(q, 'onAnyDefeated', snapshot) });
+      if (why.defer) why.defer.push(...trig);
+      else for (const t of trig) await t.run();
     }
     async collectBounty(snapshot, e, collector) {
       if (e && e.bounty) {
@@ -1159,7 +1187,7 @@
             order = q === this.G.active ? [...sorted, ...order] : [...order, ...sorted];
           }
         }
-        for (const u of order) if (this.findUnit(u.uid)) await this.defeat(u, { state: true });
+        await this.defeatBatch(order, () => ({ state: true }), this.G.attack ? this.G.attack.p : this.G.active);
         again = true;
       }
       // 「受到傷害且存活」
@@ -1394,6 +1422,12 @@
           if (!this.cardBanned(p, c.card) && (c.card.t !== 'Upgrade' || this.upgradeTargets(p, c.card).length)) acts.push({ type: 'play', uid: c.uid, from: 'discard', free: true, cost: 0, label: SWU.t('actPlay', c.card.n, 0) });
           continue;
         }
+        if (c && dp.discount) {
+          if (this.cardBanned(p, c.card) || (c.card.t === 'Upgrade' && !this.upgradeTargets(p, c.card).length)) continue;
+          const cost = Math.max(0, this.costOf(p, c.card, { discount: dp.discount, from: 'discard' }));
+          if (this.canPay(p, cost)) acts.push({ type: 'play', uid: c.uid, from: 'discard', discount: dp.discount, cost, label: SWU.t('actPlay', c.card.n, cost) });
+          continue;
+        }
         const a = c && this.playOption(p, c, 'discard');
         if (a) acts.push(a);
       }
@@ -1553,7 +1587,7 @@
           G.consecutivePasses = 0;
           return;
         case 'play':
-          await this.playCard(p, act.uid, act.from, act.asPilot ? { asPilot: true } : act.paid ? { paid: true, ignoreAspect: act.ignoreAspect } : act.free ? { free: true } : {});
+          await this.playCard(p, act.uid, act.from, act.asPilot ? { asPilot: true } : act.paid ? { paid: true, ignoreAspect: act.ignoreAspect } : act.free ? { free: true } : act.discount ? { discount: act.discount } : {});
           break;
         case 'attack': {
           const u = this.findUnit(act.uid);
@@ -1674,7 +1708,7 @@
       }
       this.log('logPlay', P.name, card.n, cost);
       const usedNext = this.nextMods(p, card, { from, ...opts });
-      P.nextMods = (P.nextMods || []).filter((m) => m.persist || !usedNext.includes(m));
+      P.nextMods = (P.nextMods || []).filter((m) => m.persist || (!usedNext.includes(m) && !(m.strictUnit && card.t === 'Unit' && !opts.asPilot)));
       (this.G.playLog = this.G.playLog || []).push({ p, card, from, phaseId: this.G.phaseId, round: this.G.round, cost: this.starhawk(p, cost), uid: c.uid });
       this.emit({ type: 'cast', p, card });
       if (this.pauseFor && !this.replaying) await this.pauseFor('cast', p);
@@ -1710,7 +1744,6 @@
         this.queueEv({ type: 'enter', u });
         await this.enforceUnique(p, u);
         this.emit({ type: 'play', u });
-        if (this.has(u, 'Shielded')) this.giveShield(u);
         // 其他卡「當你打出單位時」
         await this.fire(p, 'onFriendlyPlay', u);
         // Maul | Old Master 等：先擊敗，「打出時」在擊敗之後才結算
@@ -1718,13 +1751,24 @@
           await this.defeat(u, { by: opts.defeatFirst });
           await this.checkState();
         }
-        if (e && e.whenPlayed) {
+        // 規則：When Played、Ambush、Shielded（還有 Support）在同一時機，由控制者自己排順序
+        const en = SWU.lang === 'en';
+        const steps = [];
+        if (this.findUnit(u.uid) && this.has(u, 'Shielded')) steps.push({ label: en ? 'Shielded' : '護盾（Shielded）', run: async () => { if (this.findUnit(u.uid)) this.giveShield(u); } });
+        if (e && e.whenPlayed) steps.push({ label: en ? 'When Played' : '打出時效果', run: async () => {
           await this.safe(() => e.whenPlayed(this, u));
           await this.fire(p, 'onUsedWhenPlayed', u, () => this.safe(() => e.whenPlayed(this, u)));
-        } else if (!e || !e.implemented) await this.unimplemented(u, 'When Played', p);
+          await this.checkState();
+        } });
+        else if (!e || !e.implemented) await this.unimplemented(u, 'When Played', p);
+        let didAmb = false, didSup = false;
+        if (this.findUnit(u.uid) && this.has(u, 'Ambush')) steps.push({ label: en ? 'Ambush' : '伏擊（Ambush）', run: async () => { didAmb = true; await this.checkState(); if (this.findUnit(u.uid)) await this.ambush(u); } });
+        if (this.findUnit(u.uid) && this.has(u, 'Support')) steps.push({ label: en ? 'Support' : '支援（Support）', run: async () => { didSup = true; await this.checkState(); if (this.findUnit(u.uid)) await this.support(u); } });
+        await this.runOrdered(p, steps, en ? 'When played: choose which ability resolves next' : '打出時：選擇先結算哪一個能力');
         await this.checkState();
-        if (this.findUnit(u.uid) && this.has(u, 'Ambush')) await this.ambush(u);
-        if (this.findUnit(u.uid) && this.has(u, 'Support')) await this.support(u);
+        // 打出時效果才給的 Ambush／Support
+        if (!didAmb && this.findUnit(u.uid) && this.has(u, 'Ambush')) await this.ambush(u);
+        if (!didSup && this.findUnit(u.uid) && this.has(u, 'Support')) await this.support(u);
       } else if (card.t === 'Event') {
         this.P(c.owner).discard.push(inst);
         if (e && e.event) await this.safe(() => e.event(this, p, inst));
@@ -1754,11 +1798,23 @@
       }
       await this.checkState();
     }
+    // 獨特規則：同名獨特牌超過一張時，由控制者選要保留哪一張，其他擊敗
     async enforceUnique(p, u) {
       if (!u.card.u) return;
       const P = this.P(p);
-      const dup = P.units.filter((x) => x !== u && x.card.key === u.card.key);
-      for (const d of dup) {
+      const copies = P.units.filter((x) => x.card.key === u.card.key);
+      if (copies.length < 2) return;
+      let keep = null;
+      if (this.io[p] && this.io[p].isHuman) {
+        keep = await this.pickUnit(p, SWU.lang === 'en' ? 'Unique: choose the copy to KEEP (the others are defeated)' : '獨特規則：選要「保留」哪一張（其他的會被擊敗）', (x) => copies.includes(x), { ctx: { card: u.card.key, op: 'keepUnique' } });
+      } else {
+        // 電腦：留價值高的（升級多、沒橫置、傷害少）；一樣就留新的
+        const val = (x) => x.upgrades.length * 2 + (x.exhausted ? 0 : 2) - x.damage + (x === u ? 0.5 : 0);
+        keep = copies.reduce((b, x) => (val(x) > val(b) ? x : b), u);
+      }
+      if (!keep) keep = u;
+      for (const d of copies) {
+        if (d === keep) continue;
         this.log('logUnique', u.card.n);
         await this.defeat(d, { unique: true });
       }
@@ -1821,25 +1877,34 @@
       this.emit({ type: 'play', u });
       if (this.pauseFor && !this.replaying) await this.pauseFor('cast', p);
       const e = SWU.EFFECTS.get(L.card, 'unit');
-      if (e && e.whenDeployed) await this.safe(() => e.whenDeployed(this, u));
+      const en = SWU.lang === 'en';
+      const steps = [];
+      if (e && e.whenDeployed) steps.push({ label: en ? 'When Deployed' : '部署時效果', run: async () => { await this.safe(() => e.whenDeployed(this, u)); await this.checkState(); } });
       else if (!e || !e.implemented) await this.unimplemented(u, 'When Deployed', p);
+      if (this.has(u, 'Shielded')) steps.push({ label: en ? 'Shielded' : '護盾（Shielded）', run: async () => { if (this.findUnit(u.uid)) this.giveShield(u); } });
+      await this.runOrdered(p, steps, en ? 'When deployed: choose which ability resolves next' : '部署時：選擇先結算哪一個能力');
       await this.fire(p, 'onLeaderDeployed', u);
       await this.fire(1 - p, 'onEnemyLeaderDeployed', u);
-      if (this.has(u, 'Shielded')) this.giveShield(u);
       await this.checkState();
       await this.plotPlays(p, plots);
     }
     // Plot：部署領袖時，可從資源區打出有 Plot 的卡（付費），用牌庫頂替補
     async plotPlays(p, plots) {
       const P = this.P(p);
-      let left = plots.filter((r) => P.resources.includes(r));
+      // 規則：先把這次要打的 Plot 牌全部亮給對手，再一張一張打（順序自選）
+      const playable = (r) => P.resources.includes(r) && this.canPay(p, this.costOf(p, r.card, { from: 'plot' })) && (r.card.t !== 'Upgrade' || /^Fortify/m.test(r.card.tx || '') || this.upgradeTargets(p, r.card).length) && !this.cardBanned(p, r.card);
+      const ok0 = plots.filter(playable);
+      if (!ok0.length) return;
+      const en = SWU.lang === 'en';
+      let left = await this.pickCards(p, en ? 'Plot: choose the cards you plan to play from your resources (paying their costs)' : '密謀（Plot）：選這次要從資源區打出的卡（可以多張，照常付費，用牌庫頂替補）', ok0, 0, ok0.length, { plot: true });
+      if (!left.length) return;
+      this.revealCards(p, left, 'plot');
       while (left.length) {
-        const ok = left.filter((r) => this.canPay(p, this.costOf(p, r.card, { from: 'plot' })) && (r.card.t !== 'Upgrade' || /^Fortify/m.test(r.card.tx || '') || this.upgradeTargets(p, r.card).length) && !this.cardBanned(p, r.card));
+        const ok = left.filter(playable);
         if (!ok.length) break;
-        const pick = await this.pickCards(p, SWU.lang === 'en' ? 'Plot: you may play a card from your resources (paying its cost)' : '密謀（Plot）：可以從資源區打出一張卡（照常付費，用牌庫頂替補）', ok, 0, 1, { plot: true });
+        const pick = ok.length > 1 ? await this.pickCards(p, en ? 'Plot: choose the next card to play' : '密謀：選下一張要打出的卡', ok, 1, 1, { plot: true }) : ok;
         if (!pick.length) break;
         left = left.filter((r) => r !== pick[0]);
-        this.revealCards(p, [pick[0]], 'plot');
         await this.playCard(p, pick[0].uid, 'plot');
         if (this.G.winner != null) return;
       }
@@ -1876,24 +1941,35 @@
         this.emit({ type: 'attack', atk });
         if (this.pauseFor && !this.replaying) await this.pauseFor('attack', p);
         // On Attack
+        // 攻擊時同時觸發（Restore、Saboteur、攻擊時能力、升級給的攻擊時能力）：攻擊方自己排順序
         const k = this.kw(attacker);
-        if (k.Restore) this.healBase(p, k.Restore);
-        if (k.Saboteur && atk.defender) {
-          const before = atk.defender.upgrades.length;
-          atk.defender.upgrades = atk.defender.upgrades.filter((x) => x.card.n !== 'Shield');
-          if (before !== atk.defender.upgrades.length) this.log('logSaboteur', atk.defender.card.n);
-        }
+        const en = SWU.lang === 'en';
+        const steps = [];
+        if (k.Restore) steps.push({ label: (en ? 'Restore ' : '回復（Restore）') + k.Restore, run: async () => { this.healBase(p, k.Restore); } });
+        if (k.Saboteur && atk.defender) steps.push({ label: en ? 'Saboteur: defeat Shield tokens' : '破壞者（Saboteur）：擊敗護盾', run: async () => {
+          const d0 = atk.defender;
+          if (!d0 || !this.findUnit(d0.uid)) return;
+          const sh = d0.upgrades.filter((x) => x.card.n === 'Shield');
+          if (!sh.length) return;
+          d0.upgrades = d0.upgrades.filter((x) => x.card.n !== 'Shield');
+          // 規則：Saboteur 是「擊敗」護盾代幣 → 會觸發「升級／代幣被擊敗時」
+          for (const s0 of sh) (this.pendingUpDefeat = this.pendingUpDefeat || []).push({ up: s0, host: { ...d0 } });
+          this.log('logSaboteur', d0.card.n);
+          await this.checkState();
+        } });
         const e = this.eff(attacker);
-        if (e && e.onAttack) {
+        if (e && e.onAttack) steps.push({ label: en ? 'On Attack: ' + attacker.card.n : '攻擊時：' + (SWU.cardName ? SWU.cardName(attacker.card) : attacker.card.n), run: async () => {
           await this.safe(() => e.onAttack(this, attacker, atk));
           // Enfys Nest：「當你使用攻擊時能力」可以再使用一次
           if (!opts.noReuse) await this.fire(p, 'onUsedOnAttack', attacker, atk, () => this.safe(() => e.onAttack(this, attacker, atk)));
-        } else if (!e || !e.implemented) await this.unimplemented(attacker, 'On Attack', p);
+        } });
+        else if (!e || !e.implemented) await this.unimplemented(attacker, 'On Attack', p);
         if (!this.isBlank(attacker))
           for (const up of attacker.upgrades) {
             const ue = SWU.EFFECTS.get(up.card, this.upSide(up));
-            if (ue && ue.attachedOnAttack) await this.safe(() => ue.attachedOnAttack(this, up, attacker, atk));
+            if (ue && ue.attachedOnAttack) steps.push({ label: (en ? 'On Attack (upgrade): ' : '攻擊時（升級）：') + (SWU.cardName ? SWU.cardName(up.card) : up.card.n), run: () => this.safe(() => ue.attachedOnAttack(this, up, attacker, atk)) });
           }
+        await this.runOrdered(p, steps, en ? 'On Attack: choose which ability resolves next' : '攻擊時：選擇先結算哪一個能力');
         if (opts.onAttackExtra) await this.safe(() => opts.onAttackExtra(atk));
         // 其他友方「當友方單位攻擊時」
         await this.fire(p, 'onFriendlyAttack', atk);
@@ -1907,6 +1983,8 @@
         await this.checkState();
         // When attack ends
         atk.ended = true;
+        // 攻擊開始時登記的「攻擊結束時」（升級給的能力：攻擊者被打死也照樣觸發）
+        for (const fn of atk.endHooks || []) await this.safe(fn);
         await this.fire(p, 'onFriendlyAttackEnd', atk);
         // Advantage 代幣
         for (const u of [attacker, atk.defender]) {
@@ -1949,7 +2027,7 @@
       }
       if (!d || !this.findUnit(d.uid)) {
         // 防守單位在戰鬥傷害前離場：有 Overwhelm 時全部算溢出傷害
-        if (d && this.has(a, 'Overwhelm') && ap > 0 && this.findUnit(a.uid)) {
+        if (d && this.has(a, 'Overwhelm') && !atk.noOverwhelm && ap > 0 && this.findUnit(a.uid)) {
           this.damageBase(1 - a.ctrl, ap, { combat: true, attacker: a });
           atk.baseDamage = ap;
         }
@@ -1975,16 +2053,16 @@
         if (this.remaining(a) <= 0) {
           delete a.gritDamage;
           delete d.gritDamage;
-          for (const u of [d, a]) if (this.findUnit(u.uid) && this.remaining(u) <= 0) await this.defeat(u, { combat: true, by: u === d ? a : d });
+          await this.defeatBatch([d, a].filter((u) => this.findUnit(u.uid) && this.remaining(u) <= 0), (u) => ({ combat: true, by: u === d ? a : d }), a.ctrl);
           await this.checkState();
           return;
         }
         const dealt = await this.damageUnit(d, ap, { combat: true, attacker: a, p: a.ctrl });
         delete a.gritDamage;
         delete d.gritDamage;
-        if (this.has(a, 'Overwhelm') && !hadShield && dealt > 0 && ap - Math.max(0, remainingD) > 0) this.damageBase(1 - a.ctrl, ap - Math.max(0, remainingD), { combat: true, attacker: a });
+        if (this.has(a, 'Overwhelm') && !atk.noOverwhelm && !hadShield && dealt > 0 && ap - Math.max(0, remainingD) > 0) this.damageBase(1 - a.ctrl, ap - Math.max(0, remainingD), { combat: true, attacker: a });
         atk.defenderDefeated = this.remaining(d) <= 0;
-        for (const u of [d, a]) if (this.findUnit(u.uid) && this.remaining(u) <= 0) await this.defeat(u, { combat: true, by: u === d ? a : d });
+        await this.defeatBatch([d, a].filter((u) => this.findUnit(u.uid) && this.remaining(u) <= 0), (u) => ({ combat: true, by: u === d ? a : d }), a.ctrl);
         await this.checkState();
         return;
       }
@@ -2000,7 +2078,7 @@
       if (!(yA || yD) && !(first && this.remaining(d) <= 0)) await this.damageUnit(a, dp, { combat: true, p: d.ctrl, defender: d });
       delete a.gritDamage;
       delete d.gritDamage;
-      if (this.has(a, 'Overwhelm') && !hadShield && dealtToD > 0) {
+      if (this.has(a, 'Overwhelm') && !atk.noOverwhelm && !hadShield && dealtToD > 0) {
         const excess = ap - Math.max(0, remainingD);
         if (excess > 0) {
           this.damageBase(1 - a.ctrl, excess, { combat: true, attacker: a });
@@ -2013,7 +2091,7 @@
         if (e && e.onAttackDefeat) atk.afterDefeat = () => e.onAttackDefeat(this, a, atk);
       }
       // 戰鬥傷害後一起判定擊敗
-      for (const u of d2 ? [d, d2, a] : [d, a]) if (this.findUnit(u.uid) && this.remaining(u) <= 0) await this.defeat(u, { combat: true, by: u === a ? d : a });
+      await this.defeatBatch((d2 ? [d, d2, a] : [d, a]).filter((u) => this.findUnit(u.uid) && this.remaining(u) <= 0), (u) => ({ combat: true, by: u === a ? d : a }), a.ctrl);
       if (atk.afterDefeat && this.findUnit(a.uid)) await this.safe(atk.afterDefeat);
       await this.checkState();
     }
