@@ -41,6 +41,14 @@ async function one(O, i) {
 }
 (async () => {
   let a = 0, b = 0, d = 0;
-  for (let i = off; i < off + N; i++) { const x = await one(OA, i), y = await one(OB, i); a += x; b += y; if (x !== y) d++; }
+  // PROG=檔案：每跑完一組就記一行「i x y」；中斷後用同一個 PROG 再跑，已經跑完的組直接沿用、不重跑
+  const prog = process.env.PROG, done = {};
+  if (prog && fs.existsSync(prog)) for (const ln of fs.readFileSync(prog, 'utf8').split('\n')) { const m = ln.trim().split(' ').map(Number); if (m.length === 3 && !m.some(isNaN)) done[m[0]] = m; }
+  for (let i = off; i < off + N; i++) {
+    let x, y;
+    if (done[i]) [, x, y] = done[i];
+    else { x = await one(OA, i); y = await one(OB, i); if (prog) fs.appendFileSync(prog, i + ' ' + x + ' ' + y + '\n'); }
+    a += x; b += y; if (x !== y) d++;
+  }
   console.log('A', a, 'B', b, 'pairs', N, 'disc', d);
 })();
