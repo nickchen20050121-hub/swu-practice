@@ -143,13 +143,34 @@
         const u = g.findUnit(a.uid);
         const b = H.bestAttack(g, u);
         s = b ? R.atk0 + b.s * R.atkM : -1;
-      } else if (a.type === 'deploy') s = R.deploy;
+      } else if (a.type === 'deploy') {
+        s = R.deploy;
+        // 部署效果會打回「本階段被擊敗」的單位（Maul | Old Master）：先獻祭再部署（cfg.sacDeploy）
+        if (H.cfg && H.cfg.sacDeploy && H.replayDeploy(g, p)) {
+          const rv = H.replayValue(g, p);
+          const sac = acts.some((x) => x.type === 'leaderAbility' && !x.manual) && (() => { const f = H.maulFodder(g, p); return f && f.s >= ((H.cfg && H.cfg.maulTh) || 3); })();
+          if (rv > 0) s += 1 + rv * 0.5;
+          else if (sac) s -= 3; // 先按獻祭，下一步再部署
+          else s -= H.cfg.sacDeploy;
+        }
+      }
       else if (a.type === 'initiative') s = P.units.length && !acts.some((x) => x.type === 'attack' || x.type === 'play') ? 1 : 0.2;
       else if (a.type === 'leaderAbility' && !(H.cfg && H.cfg.noMaulSac) && /^Maul \| Old Master/.test(P.leader.card.key)) {
         const f = H.maulFodder(g, p);
-        s = f && f.s > 0 ? R.abil + f.s * ((H.cfg && H.cfg.maulScore) || 0) : -2;
+        if (H.cfg && H.cfg.maulQ) {
+          // 按不按看祭品品質（柏偉 11/26 攻略：不要每回合按）；同一回合能部署打回來就更值得
+          const th = H.cfg.maulTh || 3;
+          s = f && f.s >= th ? R.abil + (f.s - th) * 0.5 : -2;
+          if (s > 0 && H.cfg.sacDeploy && !P.leader.epicUsed && P.resources.length >= (P.leader.card.c || 99) && H.replayDeploy(g, p)) s += 1.5;
+        } else s = f && f.s > 0 ? R.abil + f.s * ((H.cfg && H.cfg.maulScore) || 0) : -2;
       } else if (a.type === 'ability' || a.type === 'leaderAbility' || a.type === 'baseAbility') s = a.manual ? (AI.hasClaude() ? 1.5 : -1) : R.abil;
       else if (a.type === 'manualAbility' || a.type === 'manualLeader') s = AI.hasClaude() ? 1.5 : -1;
+      // 領袖能力不要能按就按（cfg.ldCost）：要付代價（棄牌、擊敗自己單位、送對手東西）的、要用原力而手上有別的原力牌的，扣分
+      if (H.cfg && H.cfg.ldCost && a.type === 'leaderAbility' && !a.manual && s > 0) {
+        const tx = P.leader.card.tx || '';
+        if (/discard a card|defeat a friendly|your opponent (creates|draws|gains)|each opponent creates|opponent creates/i.test(tx)) s -= H.cfg.ldCost;
+        if (/use the Force/i.test(tx) && P.hand.some((c) => /use the Force/i.test(c.card.tx || '') && g.canPay(p, g.costOf(p, c.card)))) s -= H.cfg.ldCost * 0.5;
+      }
       s += H.leaderAdj(g, p, a);
       // 柏偉的答題習慣（2026-11-26，cfg 開關）
       const C = H.cfg || {};
@@ -245,6 +266,11 @@
     s += (me.resources.length - op.resources.length) * W.res;
     // 信用點（Credit 代幣）＝可以花一次的資源；以前完全沒算，所以電腦不懂 Krennic／Lando 這類能力
     if (H.cfg && H.cfg.cred) s += ((me.credits || 0) - (op.credits || 0)) * ((H.cfg && H.cfg.credW) || 1);
+    // 原力指示物：牌組裡用原力的牌越多越值錢（cfg.forceW）
+    if (H.cfg && H.cfg.forceW) {
+      const fv = (q) => (g.P(q).force ? H.cfg.forceW * (0.5 + Math.min(10, H.forceUsers(g, q)) / 10) : 0);
+      s += fv(p) - fv(1 - p) * 0.5;
+    }
     // 行為風格：侵略＝更看重打對方基地；控制＝更看重場面、手牌和自己的血量
     let st = AI.settings.style;
     // 依自己領袖的屬性自動選風格（侵略色＝搶血）；模擬驗證 Lv2 62:42、Lv4 45:35
@@ -635,6 +661,9 @@
   // ---------- 難度 1～7（2026-11-25 柏偉：8 級還是太簡單 → 改 7 級整體往上）----------
   // 1：規則型；2：預想一步；3～4：前幾名推演到回合結束；5：原本的最強（前 12 名各推演 14 次）；
   // 6～7：推演看到下一回合（h2）、每個候選多抽幾種對手手牌、想更久
+  // 所有等級共用的開關（2026-12-07 姊姊，規則層成對 A/B 確認變強）：
+  // maulQ＋sacDeploy＋maulTh 2：部署會打回本階段被擊敗單位的領袖（Maul | Old Master），先獻祭再部署、祭品夠好才按；meta16 兩輪 600 組 66:37（p≈0.004）
+  H.BASECFG = { maulQ: 1, sacDeploy: 1, maulTh: 2 };
   H.LEVELS = {
     1: {},
     2: { smart: { initFix: true, attackFirst: 0.5 } },
@@ -654,12 +683,14 @@
   };
   H.levelAction = async function (g, p, acts, lv) {
     const L = H.LEVELS[lv] || H.LEVELS[7];
+    H.cfg = { ...H.BASECFG, ...(L.smart || L.cfg || {}) }; // 等級的開關（resPlot 等）要放進 H.cfg 才會生效；以前網站沒設，只有測試工具有設
     if (L.smart) return H.chooseActionSmart(g, p, acts, L.smart);
     if (L.rand && Math.random() < L.rand) return { act: H.randomAct(g, p, acts) };
     return { act: H.chooseAction(g, p, acts) };
   };
   H.levelChoose = function (g, p, req, lv) {
     const L = H.LEVELS[lv] || H.LEVELS[7];
+    H.cfg = { ...H.BASECFG, ...(L.smart || L.cfg || {}) };
     if (L.rand && req.options.length > 1 && Math.random() < L.rand) {
       const ctx = req.ctx || {};
       if (req.kind === 'target') return [req.options[Math.floor(Math.random() * req.options.length)].id];
@@ -727,10 +758,48 @@
       // 被擊敗時造成傷害／擊敗（例如 The Legacy Run 的 6 點分配傷害）＝ Maul 直接把它炸掉當解牌
       const wdHit = /When Defeated:[^\n]*(deal \d+ damage|defeat)/i.test(tx) ? 1 : 0;
       const enemies = g.opp(p).units.length;
-      const s = (wd ? 3 : 0) + (wp ? 2 : 0) + (wdHit && enemies ? 4 + Math.min(3, enemies) : 0) - body * 0.4 + 1;
+      let s = (wd ? 3 : 0) + (wp ? 2 : 0) + (wdHit && enemies ? 4 + Math.min(3, enemies) : 0) - body * 0.4 + 1;
+      if (H.cfg && H.cfg.maulQ) {
+        // 打出時效果要有合法目標才算；被擊敗時放資源／抽牌／拿回牌加分；手上有從棄牌堆打回的牌，值得重複用的先獻祭
+        const wpTx = (tx.match(/When Played[^\n]*/i) || [''])[0];
+        if (wp && /enemy|opponent/i.test(wpTx) && /unit/i.test(wpTx) && !enemies) s -= 2;
+        const wdTx = (tx.match(/When Defeated[^\n]*/i) || [''])[0];
+        if (wd && /resource|draw|return|hand/i.test(wdTx)) s += 2;
+        if ((wd || wp) && g.P(p).hand.some((x) => x !== c && /from your discard pile/i.test(x.card.tx || '') && /unit/i.test(x.card.tx || ''))) s += 1;
+      }
       if (!best || s > best.s) best = { c, s };
     }
     return best;
+  };
+  // 領袖部署效果會打回本階段被擊敗的單位（看卡片文字，不寫死卡名）
+  H.replayDeploy = function (g, p) {
+    const L = g.P(p).leader;
+    if (!L || L.deployed) return false;
+    const t = (SWU.sideText ? SWU.sideText(L.card, 'unit') : L.card.bt) || L.card.bt || '';
+    return /defeated this phase/i.test(t) && /discard/i.test(t);
+  };
+  // 現在部署能打回的單位價值（本階段被擊敗、在棄牌堆、少 5 費付得起；用費用＋效果粗估）
+  H.replayValue = function (g, p) {
+    const P = g.P(p);
+    const ids = new Set((g.G.defeated || []).filter((d) => d.phaseId === g.G.phaseId && d.ctrl === p).map((d) => d.uid));
+    let best = 0;
+    for (const c of P.discard) {
+      if (c.card.t !== 'Unit' || !ids.has(c.uid)) continue;
+      const cost = Math.max(0, g.costOf(p, c.card) - 5);
+      if (!g.canPay(p, cost + (P.leader.card.c ? 0 : 0))) continue;
+      const tx = c.card.tx || '';
+      const v = (c.card.c || 0) * 0.6 + (/When Defeated|When Played/i.test(tx) ? 2 : 0);
+      if (v > best) best = v;
+    }
+    return best;
+  };
+  // 牌組裡會用原力的牌有幾張（原力指示物的價值跟著變）
+  H.forceUsers = function (g, p) {
+    const d = g.decks && g.decks[p];
+    if (!d) return 0;
+    if (d._fu != null) return d._fu;
+    const cs = [...(d.cards || []).map((c) => c.card || c), d.leader].filter(Boolean);
+    return (d._fu = cs.filter((c) => /use the Force/i.test([c.tx, c.bt].join(' '))).length);
   };
   // 對手是不是快攻：場上單位費用低、我方基地掉血快
   H.oppAggro = function (g, p) {
@@ -757,7 +826,8 @@
         else if (op === 'exhaust') score += 0.3;
         else if (op === 'defeat') score += (x.card.c || 0) <= 3 ? 0.5 : -1;
         else score -= 2;
-      } else if (good[op] || !harm) score += mine ? 1 : -2;
+      } else if (op === 'heal' && !(H.cfg && H.cfg.oldHeal) && (x.base != null ? (g.P(x.base).base.damage || 0) : x.damage || 0) <= 0) score += 0; // 沒受傷就不用回血
+      else if (good[op] || !harm) score += mine ? 1 : -2;
     }
     if (!ts.length) {
       if (op === 'mill') return fx.who === 'opp';

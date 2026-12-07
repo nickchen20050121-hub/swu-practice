@@ -2548,6 +2548,25 @@
         )
       );
     }
+    // 選項很多（指名特徵、指名卡片）時：加打字搜尋框，用 DOM 隱藏不符合的按鈕（不重畫、不掉焦點）
+    function optButtons(listOpts, pd) {
+      const btns = listOpts.map((o) => h('button', { class: pd.sel.includes(o.id) ? 'on' : '', 'data-q': String(o.label).toLowerCase(), onclick: () => pickOption(o.id) }, o.label));
+      if (listOpts.length <= 12) return btns;
+      const key = pd.req.prompt;
+      if (S.optQ && S.optQ.key !== key) S.optQ = null;
+      const apply = (box, q) => {
+        q = (q || '').trim().toLowerCase();
+        for (const b of box.querySelectorAll('.optlist button')) b.style.display = !q || b.dataset.q.includes(q) ? '' : 'none';
+      };
+      const inp = h('input', {
+        type: 'search', class: 'optq', placeholder: SWU.lang === 'en' ? 'Type to search…' : '打字搜尋…',
+        oninput: (e) => { S.optQ = { key, q: e.target.value }; apply(e.target.parentNode, e.target.value); },
+      });
+      const box = h('div', { class: 'optsearch' }, inp, h('div', { class: 'optlist' }, ...btns));
+      if (S.optQ) { inp.value = S.optQ.q; apply(box, S.optQ.q); }
+      setTimeout(() => { if (document.body.contains(inp) && !isTouch()) inp.focus(); }, 0);
+      return [box];
+    }
     if (pd.type === 'choose') {
       const req = pd.req;
       const min = req.min == null ? 1 : req.min;
@@ -2583,7 +2602,7 @@
         src ? h('div', { class: 'effsrc', onmouseenter: () => setPreview(src, 'card') }, cardFace(src, 'card')) : null,
         h('div', { class: 'effq' }, src ? h('small', { class: 'muted' }, t('effectFrom') + '：' + SWU.cardName(src)) : null, h('b', {}, req.prompt)),
         req.kind === 'cards' ? h('button', { onclick: openCardsModal }, t('select')) : null,
-        ...listOpts.map((o) => h('button', { class: pd.sel.includes(o.id) ? 'on' : '', onclick: () => pickOption(o.id) }, o.label)),
+        ...optButtons(listOpts, pd),
         (req.max || 1) > 1 && req.kind !== 'cards' ? h('button', { class: 'primary', disabled: pd.sel.length < min, onclick: () => settle(pd.sel) }, t('confirm')) : null,
         min === 0 && req.kind !== 'yesno' ? h('button', { class: 'ghost', onclick: () => settle([]) }, t('skip')) : null
       );

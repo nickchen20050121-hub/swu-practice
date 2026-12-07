@@ -264,7 +264,7 @@
       // Improvised Identity：本次攻擊獲得被棄掉單位的能力
       // Support：本次攻擊獲得支援單位的其他所有能力
       if (u.borrow && this.borrowOn(u) && SWU.GFX) {
-        let be = SWU.EFFECTS.get(u.borrow.card, u.borrow.side || 'card');
+        let be = u.borrow.snap ? u.borrow.snap.hooks : SWU.EFFECTS.get(u.borrow.card, u.borrow.side || 'card');
         if (be) {
           be = { ...be };
           delete be.whenPlayed;
@@ -412,7 +412,10 @@
       };
       for (const k in s.kw) merge(k, s.kw[k]);
       for (const m of this.activeMods(u)) for (const k in m.kw || {}) merge(k, m.kw[k]);
-      if (u.borrow && this.borrowOn(u)) for (const k in u.borrow.card.kwp || {}) if (k !== 'Support') merge(k, u.borrow.card.kwp[k]);
+      if (u.borrow && this.borrowOn(u)) {
+        const bk = u.borrow.snap ? u.borrow.snap.kw : u.borrow.card.kwp || {};
+        for (const k in bk) if (k !== 'Support') merge(k, bk[k]);
+      }
       for (const k of u.lost || []) delete res[k];
       if (u.loseKwPhase && u.loseKwPhase.phaseId === this.G.phaseId) for (const k of u.loseKwPhase.kws) delete res[k];
       if (this.isBlank(u) || (u.noKwPhase != null && u.noKwPhase === this.G.phaseId)) {
@@ -423,7 +426,7 @@
       }
       if (e && e.loseKw) for (const k of e.loseKw(this, u) || []) delete res[k];
       // Marchion Ro：友方單位的 Raid 加倍
-      if (res.Raid && u.ctrl != null && this.G.players[u.ctrl].units.some((x) => x.card.key === 'Marchion Ro | Eye of the Nihil' && !this.isBlank(x))) res.Raid *= 2;
+      if (res.Raid && !this._noRaidX2 && u.ctrl != null && this.G.players[u.ctrl].units.some((x) => x.card.key === 'Marchion Ro | Eye of the Nihil' && !this.isBlank(x))) res.Raid *= 2;
       // Deadly Vulnerability：攻擊裝著它的單位時失去 Overwhelm
       const A = this.G.attack;
       if (A && A.attacker === u && A.defender && A.defender.upgrades.some((x) => x.card.n === 'Deadly Vulnerability')) delete res.Overwhelm;
@@ -509,7 +512,7 @@
       return false;
     }
     controlsBaseTrait(p, trait) {
-      return this.hasTrait(this.P(p).base.card, trait);
+      return this.hasTrait(this.P(p).base, trait);
     }
     aspectPenalty(p, card, ignore) {
       const have = [...this.P(p).aspects, ...(ignore || [])];
@@ -656,7 +659,7 @@
       const sab = this.has(attacker, 'Saboteur');
       const sentinels = enemies.filter((u) => this.has(u, 'Sentinel'));
       let units = enemies.filter((u) => {
-        if (this.has(u, 'Hidden') && u.playedPhase === this.G.phaseId && !this.has(u, 'Sentinel')) return false;
+        if (this.has(u, 'Hidden') && u.hiddenPhase === this.G.phaseId && !this.has(u, 'Sentinel')) return false;
         if (u.cantBeAttacked && u.cantBeAttacked === this.G.phaseId) return false;
         const de = this.eff(u);
         if (de && de.cantBeAttackedBy && de.cantBeAttackedBy(this, u, attacker) && !this.has(u, 'Sentinel')) return false;
@@ -889,7 +892,26 @@
         if (dp != null && srcCard && this.hasTrait(srcCard, 'UNDERWORLD') && this.P(dp).units.some((x) => /^Gorian Shard's Corsair/.test(x.card.key))) src = { ...src, unpreventable: true };
       }
       if (!src.unpreventable) {
-        const sh = u.upgrades.findIndex((x) => x.card.n === 'Shield');
+        let sh = u.upgrades.findIndex((x) => x.card.n === 'Shield');
+        // 護盾和其他防止傷害的取代效果同時能用時，由被打單位的控制者選先用哪個（規則 Replacement Effects e；柏偉 12/07 確認）
+        if (sh >= 0) {
+          const others = this.sources(u.ctrl).filter(({ src: s, e }) => e.preventDamage && s.uid && this.findUnit(s.uid) && (!e.canPrevent || e.canPrevent(this, s, u, n, src)));
+          if (others.length) {
+            const free = others.some(({ src: s, e }) => e.freePrevent && e.freePrevent(this, s, u, n, src));
+            const en = SWU.lang === 'en';
+            const nm = others.map((x) => (SWU.cardName ? SWU.cardName(x.src.card) : x.src.card.n)).join('、');
+            const i = await this.pickOption(u.ctrl, en ? u.card.n + ' would take ' + n + ' damage: which prevention first?' : (SWU.cardName ? SWU.cardName(u.card) : u.card.n) + ' 將受到 ' + n + ' 點傷害：先用哪一個防止效果？', [en ? 'Shield token' : '護盾', (en ? 'Other effect: ' : '其他效果：') + nm], { ctx: { uid: u.uid, aiPick: free ? 1 : 0 } });
+            if (i === 1) {
+              for (const { src: s, e } of others) {
+                if (!this.findUnit(s.uid)) continue;
+                let ok = false;
+                await this.safe(async () => (ok = await e.preventDamage(this, s, u, n, src)));
+                if (ok) return 0;
+              }
+              sh = u.upgrades.findIndex((x) => x.card.n === 'Shield');
+            }
+          }
+        }
         if (sh >= 0) {
           const [shu] = u.upgrades.splice(sh, 1);
           (this.pendingUpDefeat = this.pendingUpDefeat || []).push({ up: shu, host: { ...u } });
@@ -1172,6 +1194,10 @@
       } else for (const k of snapshot.card.kwp?.Bounty || []) await this.unimplementedText(snapshot, k, collector);
     }
     async checkState() {
+      if (!this._uqBusy) {
+        this._uqBusy = true;
+        try { for (const q of [0, 1]) if (this.uniqueGroups(q).length) await this.enforceUnique(q, null); } finally { this._uqBusy = false; }
+      }
       let again = true;
       while (again) {
         again = false;
@@ -1302,6 +1328,8 @@
         upgrades: [],
         mods: [],
         playedPhase: this.G.phaseId,
+        // 隱匿只保護本階段「打出／部署／建立」的單位；救回、移動、放進場的不算（規則 Hidden a；柏偉 12/07 確認）
+        hiddenPhase: opts.hidden === false ? null : this.G.phaseId,
         playedRound: this.G.round,
         isLeader: !!opts.isLeader,
         arena: opts.arena || (c.ar && c.ar.includes('Space') ? 'Space' : 'Ground'),
@@ -1323,7 +1351,7 @@
     rescue(captor) {
       for (const c of captor.captured || []) {
         const ready = this.sources(c.owner).some(({ src, e }) => e.rescueReady && e.rescueReady(this, src, c));
-        const u = this.makeUnit(c, c.owner, { exhausted: !ready });
+        const u = this.makeUnit(c, c.owner, { exhausted: !ready, hidden: false });
         this.P(c.owner).units.push(u);
         this.log('logRescue', c.card.n);
       }
@@ -1799,24 +1827,51 @@
       await this.checkState();
     }
     // 獨特規則：同名獨特牌超過一張時，由控制者選要保留哪一張，其他擊敗
-    async enforceUnique(p, u) {
-      if (!u.card.u) return;
-      const P = this.P(p);
-      const copies = P.units.filter((x) => x.card.key === u.card.key);
-      if (copies.length < 2) return;
-      let keep = null;
-      if (this.io[p] && this.io[p].isHuman) {
-        keep = await this.pickUnit(p, SWU.lang === 'en' ? 'Unique: choose the copy to KEEP (the others are defeated)' : '獨特規則：選要「保留」哪一張（其他的會被擊敗）', (x) => copies.includes(x), { ctx: { card: u.card.key, op: 'keepUnique' } });
-      } else {
-        // 電腦：留價值高的（升級多、沒橫置、傷害少）；一樣就留新的
-        const val = (x) => x.upgrades.length * 2 + (x.exhausted ? 0 : 2) - x.damage + (x === u ? 0.5 : 0);
-        keep = copies.reduce((b, x) => (val(x) > val(b) ? x : b), u);
+    // 獨特規則（規則 1566 b）：同一玩家控制兩張以上同名獨特卡（單位、獨特升級、駕駛員／領袖駕駛員）時，由該玩家選留一張。
+    // 打出時、奪取控制權後、狀態檢查都會檢查（柏偉 12/07 確認）。資源區面朝下的卡不算。
+    uniqueGroups(p) {
+      const items = [];
+      for (const x of this.P(p).units) if (x.card.u) items.push({ obj: x, unit: true });
+      for (const h of this.allUnits()) for (const up of h.upgrades) {
+        const c = up.ctrl != null ? up.ctrl : up.owner;
+        if (c === p && up.card.u && !/Token/.test(up.card.t)) items.push({ obj: up, host: h });
       }
-      if (!keep) keep = u;
-      for (const d of copies) {
-        if (d === keep) continue;
-        this.log('logUnique', u.card.n);
-        await this.defeat(d, { unique: true });
+      const by = new Map();
+      for (const it of items) {
+        const k = it.obj.card.key;
+        if (!by.has(k)) by.set(k, []);
+        by.get(k).push(it);
+      }
+      return [...by.values()].filter((a) => a.length > 1);
+    }
+    async enforceUnique(p, u) {
+      for (const copies of this.uniqueGroups(p)) {
+        if (!copies.every((it) => (it.unit ? this.findUnit(it.obj.uid) : it.host.upgrades.includes(it.obj)))) continue;
+        const card = copies[0].obj.card;
+        let keep = null;
+        if (this.io[p] && this.io[p].isHuman) {
+          if (copies.every((it) => it.unit)) {
+            const us = copies.map((it) => it.obj);
+            const k = await this.pickUnit(p, SWU.lang === 'en' ? 'Unique: choose the copy to KEEP (the others are defeated)' : '獨特規則：選要「保留」哪一張（其他的會被擊敗）', (x) => us.includes(x), { ctx: { card: card.key, op: 'keepUnique' } });
+            keep = k && copies.find((it) => it.obj === k);
+          } else {
+            const en = SWU.lang === 'en';
+            const lab = (it) => (it.unit ? (en ? 'Unit' : '單位') : (en ? 'Upgrade on ' + it.host.card.n : '升級（裝在 ' + (SWU.cardName ? SWU.cardName(it.host.card) : it.host.card.n) + '）')) + (it.obj.damage ? ' · ' + it.obj.damage + (en ? ' dmg' : ' 傷') : '');
+            const i = await this.pickOption(p, (en ? 'Unique ' + card.n + ': choose the copy to KEEP' : '獨特規則（' + (SWU.cardName ? SWU.cardName(card) : card.n) + '）：選要「保留」哪一張'), copies.map(lab));
+            keep = copies[Math.max(0, i)];
+          }
+        } else {
+          // 電腦：留價值高的（單位：升級多、沒橫置、傷害少；一樣就留新的）
+          const val = (it) => (it.unit ? it.obj.upgrades.length * 2 + (it.obj.exhausted ? 0 : 2) - it.obj.damage + (it.obj === u ? 0.5 : 0) + (it.obj.isLeader ? 50 : 0) : (it.obj.leaderPilot ? 50 : 1) + (it.obj === u ? 0.5 : 0));
+          keep = copies.reduce((b, x) => (val(x) > val(b) ? x : b));
+        }
+        if (!keep) keep = copies.find((it) => it.obj === u) || copies[copies.length - 1];
+        for (const d of copies) {
+          if (d === keep) continue;
+          this.log('logUnique', card.n);
+          if (d.unit) await this.defeat(d.obj, { unique: true });
+          else if (d.host.upgrades.includes(d.obj)) this.removeUpgrade(d.host, d.obj);
+        }
       }
     }
     async ambush(u) {
@@ -1833,14 +1888,33 @@
       const a = await this.pickUnit(u.ctrl, SWU.t('promptSupport', u.card.n), (x) => others.includes(x), { optional: true });
       if (a) {
         this.log('logSupport', u.card.n, a.card.n);
-        await this.attack(a, { borrowCard: u.card, borrowSide: u.isLeader ? 'unit' : 'card', support: u.uid });
+        await this.attack(a, { borrowCard: u.card, borrowSide: u.isLeader ? 'unit' : 'card', support: u.uid, borrowSnap: this.supportSnap(u) });
       }
+    }
+    // Support：借出支援單位「當下」的所有其他能力（印刷＋被給予的：光環、升級、本階段效果），攻擊中鎖定不變（柏偉 12/07 確認）
+    supportSnap(u) {
+      this._noRaidX2 = true;
+      let kw;
+      try { kw = { ...this.kw(u) }; } finally { this._noRaidX2 = false; }
+      delete kw.Support;
+      let hooks = this.eff(u);
+      if (hooks) {
+        hooks = { ...hooks };
+        delete hooks.whenPlayed;
+        delete hooks.supportGrant;
+        // 關鍵字已經在 kw 快照裡：持續能力只借數值部分，避免關鍵字算兩次
+        if (hooks.static) {
+          const st = hooks.static;
+          hooks.static = (g, x) => { const r = st(g, x); if (!r || !r.kw) return r; const { kw: _k, ...rest } = r; return rest; };
+        }
+      }
+      return { kw, hooks };
     }
     pilotHosts(p, card) {
       return this.P(p).units.filter((u) => {
         if (!this.hasTrait(u, 'VEHICLE')) return false;
         if (card && card.n === 'R2-D2' && card.s === 'Artooooooooo!') return true;
-        const n = u.upgrades.filter((x) => x.leaderPilot || x.pilot || this.hasTrait(x.card, 'PILOT')).length;
+        const n = u.upgrades.filter((x) => x.leaderPilot || x.pilot || this.hasTrait(x, 'PILOT')).length;
         const e = this.eff(u);
         return n < 1 + ((e && e.extraPilot) || 0);
       });
@@ -1916,7 +1990,7 @@
       const G = this.G;
       const p = attacker.ctrl;
       const atkId = UID++;
-      if (opts.borrowCard) attacker.borrow = { card: opts.borrowCard, side: opts.borrowSide, attackId: atkId, pre: true };
+      if (opts.borrowCard) attacker.borrow = { card: opts.borrowCard, side: opts.borrowSide, snap: opts.borrowSnap || null, attackId: atkId, pre: true };
       const tg = this.attackTargets(attacker, opts);
       if (attacker.borrow && attacker.borrow.attackId === atkId) attacker.borrow.pre = false;
       if (!tg.units.length && !tg.base) return;
