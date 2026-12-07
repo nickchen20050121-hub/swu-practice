@@ -31,7 +31,11 @@
     for (const u of V.units) add(u.card);
     for (const x of (g.G.revealed || []).filter((r) => r.p === victim)) add(x.card);
     for (const d of window.SWU_META_DECKS || []) for (const k of Object.keys(d.main || {})) add(SWU.DB.byKey.get(k.toLowerCase()));
-    return [...seen.values()].sort((a, b) => (a.n < b.n ? -1 : 1));
+    // 柏偉 12/07：指名卡片可打字搜尋全卡池（對手看過的卡、比賽常見卡排前面）
+    const first = [...seen.values()].sort((a, b) => (a.n < b.n ? -1 : 1));
+    const rest = new Map();
+    for (const c of SWU.DB.list) if (c && !seen.has(c.n) && !['Leader', 'Base'].includes(c.t) && !/Token/.test(c.t)) rest.set(c.n, c);
+    return first.concat([...rest.values()].sort((a, b) => (a.n < b.n ? -1 : 1)));
   }
   async function nameCard(g, p, victim, src) {
     const io = g.io[p];
@@ -572,6 +576,7 @@
     async whenPlayed(g, u) {
       g.createToken(u.ctrl, 'Spy', 2);
     },
+    canPrevent: (g, self, u) => u === self && g.P(self.ctrl).units.some((x) => x !== self && (x.card.tr || []).some((t) => (self.card.tr || []).includes(t))),
     async preventDamage(g, self, u, n) {
       if (u !== self) return false;
       const tr = self.card.tr || [];
@@ -640,6 +645,7 @@
     },
   });
   def('The Mandalorian | Devoted Rescuer', 'card', {
+    canPrevent: (g, self, u) => u !== self && u.ctrl === self.ctrl && self.upgrades.some((x) => x.card.n === 'Shield'),
     async preventDamage(g, self, u, n) {
       if (u === self || u.ctrl !== self.ctrl) return false;
       if (!self.upgrades.some((x) => x.card.n === 'Shield')) return false;

@@ -115,6 +115,7 @@
       t.sel = 'each';
       t.f.notSelf = true;
     } else if ((m = s.match(/^(each|all|every) /))) t.sel = 'each';
+    else if ((m = s.match(/^(?:a|an) different /))) t.f.notPrev = true; // 「一個不同的單位」＝不能跟上一步選的同一個（例：1 點給一個單位、1 點給另一個不同單位）
     else if ((m = s.match(/^another /))) t.f.notSelf = true;
     else if ((m = s.match(/^other /))) {
       t.sel = 'each';
@@ -909,7 +910,7 @@
         return n >= (c.min || 1);
       }
       if (c.leaderTrait) return g.hasTrait(g.P(ctx.p).leader.card, c.leaderTrait);
-      if (c.baseTrait) return g.hasTrait(g.P(ctx.p).base.card, c.baseTrait);
+      if (c.baseTrait) return g.hasTrait(g.P(ctx.p).base, c.baseTrait);
       if (c.baseDamage) return g.P(ctx.p).base.damage >= c.baseDamage;
       if (c.indirectBase) return !!ctx.indirectBase;
       if (c.prevDefeated) {

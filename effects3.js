@@ -79,7 +79,7 @@
     g.log('logAttach', u.card.n, host.card.n);
     return up;
   }
-  const hasPilot = (g, u) => u.upgrades.some((x) => x.leaderPilot || x.pilot || g.hasTrait(x.card, 'PILOT'));
+  const hasPilot = (g, u) => u.upgrades.some((x) => x.leaderPilot || x.pilot || g.hasTrait(x, 'PILOT'));
   async function pickPlayer(g, p, card, harm = true) {
     const io = g.io[p];
     if (!io || !io.isHuman) return harm ? 1 - p : p;
@@ -168,7 +168,7 @@
       g.returnToHand(a);
       const P = g.P(p);
       P.hand = P.hand.filter((c) => c !== x);
-      const u = g.makeUnit({ uid: x.uid, card: x.card, owner: x.owner }, p, { exhausted: true });
+      const u = g.makeUnit({ uid: x.uid, card: x.card, owner: x.owner }, p, { exhausted: true, hidden: false });
       P.units.push(u);
       g.log('logPlay', P.name, x.card.n, cost);
       return u;
@@ -184,11 +184,11 @@
       actions: [
         {
           text: L('擊敗 Bacta Tank：把棄牌堆的非載具單位放到牌庫頂', 'Defeat Bacta Tank: put a non-Vehicle unit from your discard on top of your deck'),
-          can: (g, u) => host.upgrades.includes(up) && g.P(u.ctrl).discard.some((c) => c.card.t === 'Unit' && !g.hasTrait(c.card, 'VEHICLE')),
+          can: (g, u) => host.upgrades.includes(up) && g.P(u.ctrl).discard.some((c) => c.card.t === 'Unit' && !g.hasTrait(c, 'VEHICLE')),
           async run(g, u) {
             g.removeUpgrade(host, up);
             const P = g.P(u.ctrl);
-            const cs = P.discard.filter((c) => c.card.t === 'Unit' && !g.hasTrait(c.card, 'VEHICLE'));
+            const cs = P.discard.filter((c) => c.card.t === 'Unit' && !g.hasTrait(c, 'VEHICLE'));
             const pick = await g.pickCards(u.ctrl, L('選一張放到牌庫頂', 'Choose a unit to put on top of your deck'), cs, 1, 1);
             if (pick.length) {
               P.discard = P.discard.filter((c) => c !== pick[0]);
@@ -442,7 +442,7 @@
       const p = u.ctrl;
       const units = g.P(p).units.filter((x) => x !== u && g.hasTrait(x, 'PILOT') && !g.hasTrait(x, 'VEHICLE'));
       const ups = [];
-      for (const h of g.P(p).units) if (h !== u) for (const up of h.upgrades) if (up.pilot || up.leaderPilot || g.hasTrait(up.card, 'PILOT')) ups.push({ uid: up.uid, card: up.card, host: h, up });
+      for (const h of g.P(p).units) if (h !== u) for (const up of h.upgrades) if (up.pilot || up.leaderPilot || g.hasTrait(up, 'PILOT')) ups.push({ uid: up.uid, card: up.card, host: h, up });
       const cands = [...units.map((x) => ({ uid: x.uid, card: x.card, unit: x })), ...ups];
       if (!cands.length) return;
       const pick = await g.pickCards(p, L('科爾沃斯：可以把一個友方駕駛員單位或升級裝到這個單位上', 'Corvus: you may attach a friendly Pilot unit or upgrade to this unit'), cands, 0, 1);
@@ -935,7 +935,7 @@
     extend: true,
     async onAttack(g, u) {
       const cands = [];
-      for (const h of g.allUnits()) for (const up of h.upgrades) if (!up.pilot && !up.leaderPilot && !g.hasTrait(up.card, 'PILOT')) cands.push({ uid: up.uid, card: up.card, host: h, up });
+      for (const h of g.allUnits()) for (const up of h.upgrades) if (!up.pilot && !up.leaderPilot && !g.hasTrait(up, 'PILOT')) cands.push({ uid: up.uid, card: up.card, host: h, up });
       if (!cands.length) return;
       const pick = await g.pickCards(u.ctrl, L('韓多：可以取得一張非駕駛員升級的控制權，裝到另一個合法單位', 'Hondo: you may take control of a non-Pilot upgrade and attach it to a different eligible unit'), cands, 0, 1);
       if (!pick.length) return;
@@ -1445,7 +1445,7 @@
   def('Luke Skywalker | You Still With Me?', 'pilot', {
     async replaceUpDefeat(g, up, host) {
       if (!(await may(g, host.ctrl, up.card, L('要改為讓路克以單位身分移到地面區域（橫置）嗎？', 'Move Luke to the ground arena as a unit (exhausted) instead?')))) return false;
-      const u = g.makeUnit({ uid: up.uid, card: up.card, owner: up.owner }, host.ctrl, { exhausted: true, arena: 'Ground' });
+      const u = g.makeUnit({ uid: up.uid, card: up.card, owner: up.owner }, host.ctrl, { exhausted: true, arena: 'Ground', hidden: false });
       g.P(host.ctrl).units.push(u);
       g.log('logNote', `${up.card.n} → Ground`);
       return true;
@@ -1470,8 +1470,10 @@
   passive('Malakili | Keeper of the Menagerie'); // 生物獲得地下世界特徵：在引擎 hasTrait
   def('Malakili | Loving Rancor Keeper', 'card', {
     extend: true,
-    costFor: (g, src, card) => (card.t === 'Unit' && g.hasTrait(card, 'CREATURE') && !(g.G.playLog || []).some((x) => x.p === src.ctrl && x.phaseId === g.G.phaseId && x.card.t === 'Unit' && g.hasTrait(x.card, 'CREATURE')) ? 1 : 0),
+    costFor: (g, src, card) => (card.t === 'Unit' && g.hasTrait(card, 'CREATURE') && !(g.G.playLog || []).some((x) => x.p === src.ctrl && x.phaseId === g.G.phaseId && x.card.t === 'Unit' && g.hasTrait(x, 'CREATURE')) ? 1 : 0),
     preventDamage: (g, s, u, n, src) => u.ctrl === s.ctrl && g.dealerOf(src) === s.ctrl && !!((src.attacker && g.hasTrait(src.attacker, 'CREATURE')) || (!src.attacker && g.srcCard && g.hasTrait(g.srcCard, 'CREATURE'))),
+    canPrevent: (g, s, u, n, src) => u.ctrl === s.ctrl && g.dealerOf(src) === s.ctrl && !!((src.attacker && g.hasTrait(src.attacker, 'CREATURE')) || (!src.attacker && g.srcCard && g.hasTrait(g.srcCard, 'CREATURE'))),
+    freePrevent: (g, s, u, n, src) => u.ctrl === s.ctrl && g.dealerOf(src) === s.ctrl && !!((src.attacker && g.hasTrait(src.attacker, 'CREATURE')) || (!src.attacker && g.srcCard && g.hasTrait(g.srcCard, 'CREATURE'))),
   });
   def('Mandalorian Scout', 'card', {
     extend: true,
@@ -1606,7 +1608,7 @@
       if (g.P(u.ctrl).base.damage > g.P(1 - u.ctrl).base.damage) g.ready(u);
     },
   });
-  const pilotsOn = (g, u) => u.upgrades.filter((x) => x.leaderPilot || x.pilot || g.hasTrait(x.card, 'PILOT')).length;
+  const pilotsOn = (g, u) => u.upgrades.filter((x) => x.leaderPilot || x.pilot || g.hasTrait(x, 'PILOT')).length;
   def('Millennium Falcon | Get Out And Push', 'card', { extend: true, extraPilot: 1, static: (g, u) => (pilotsOn(g, u) ? { p: pilotsOn(g, u) } : null) });
   def('Millennium Falcon | Ya-Hoo!', 'card', {
     extend: true,
@@ -1638,7 +1640,7 @@
     extend: true,
     static(g, u) {
       const kw = {};
-      for (const c of g.P(u.ctrl).discard) if (c.card.t === 'Unit' && g.hasTrait(c.card, 'IMPERIAL')) for (const k of GIDEON_KW) if ((c.card.kwp || {})[k]) kw[k] = true;
+      for (const c of g.P(u.ctrl).discard) if (c.card.t === 'Unit' && g.hasTrait(c, 'IMPERIAL')) for (const k of GIDEON_KW) if ((c.card.kwp || {})[k]) kw[k] = true;
       return Object.keys(kw).length ? { kw } : null;
     },
   });
@@ -1718,7 +1720,7 @@
     let n = 0;
     for (const u of g.P(p).units) {
       if (u.uid !== exceptUid && g.hasTrait(u, 'PILOT')) n++;
-      for (const x of u.upgrades) if (x.uid !== exceptUid && (x.pilot || x.leaderPilot || g.hasTrait(x.card, 'PILOT'))) n++;
+      for (const x of u.upgrades) if (x.uid !== exceptUid && (x.pilot || x.leaderPilot || g.hasTrait(x, 'PILOT'))) n++;
     }
     return n;
   };
@@ -1809,7 +1811,7 @@
     },
   });
   def('Orn Free Taa | Political Power Broker', 'card', {
-    static: (g, u) => ({ p: g.P(u.ctrl).discard.filter((c) => g.hasTrait(c.card, 'LAW')).length }),
+    static: (g, u) => ({ p: g.P(u.ctrl).discard.filter((c) => g.hasTrait(c, 'LAW')).length }),
     async whenPlayed(g, u) {
       const { pick, rest } = await searchDeck(g, u.ctrl, 10, (c) => g.hasTrait(c, 'LAW'), u, { prompt: L('選一張法律卡加入手牌', 'choose a Law card to draw') });
       bottomRandom(g, u.ctrl, rest);
@@ -2139,7 +2141,7 @@
   def('Razor Crest | Ride For Hire', 'card', {
     extend: true,
     async onFriendlyUpgradePlayed(g, self, up, t) {
-      if (t === self && (up.pilot || up.leaderPilot || g.hasTrait(up.card, 'PILOT'))) await razorRide(g, self);
+      if (t === self && (up.pilot || up.leaderPilot || g.hasTrait(up, 'PILOT'))) await razorRide(g, self);
     },
     async onLeaderDeployed(g, self, x) {
       if (x === self) await razorRide(g, self);
@@ -2151,7 +2153,7 @@
   const baseAt = (g, p, loc) => (g.P(p).base.card.s || '') === loc;
   const pilotsFriendly = (g, p) => pilotCount(g, p, -1);
   const chooseArena = async (g, p, card, aiPick = 0) => ((await g.pickOption(p, L(`${N(card)}：選擇一個區域`, `${card.n}: choose an arena`), [L('地面', 'Ground'), L('太空', 'Space')], { ctx: { aiPick } })) === 1 ? 'Space' : 'Ground');
-  const isPilotUp = (g, up) => up.pilot || up.leaderPilot || g.hasTrait(up.card, 'PILOT');
+  const isPilotUp = (g, up) => up.pilot || up.leaderPilot || g.hasTrait(up, 'PILOT');
   def('Rebel Operation', 'card', {
     costMod: (g, p) => -(g.P(p).units.filter((u) => g.hasTrait(u, 'REBEL')).length + (g.hasTrait(g.P(p).leader.card, 'REBEL') && !g.P(p).leader.deployed ? 1 : 0)),
     event: (g, p) => g.draw(p, 2),
@@ -2310,7 +2312,7 @@
   });
   def('Salvaged Materials', 'card', {
     async event(g, p, inst) {
-      const r = await playFromDiscard(g, p, g.P(p).discard.filter((c) => c.card.t === 'Upgrade' && g.hasTrait(c.card, 'ITEM') && g.upgradeTargets(p, c.card).length), inst.card, { discount: 3, prompt: L('打出棄牌堆的一張道具升級（少 3 費）', 'play an Item upgrade from your discard pile (3 less)') });
+      const r = await playFromDiscard(g, p, g.P(p).discard.filter((c) => c.card.t === 'Upgrade' && g.hasTrait(c, 'ITEM') && g.upgradeTargets(p, c.card).length), inst.card, { discount: 3, prompt: L('打出棄牌堆的一張道具升級（少 3 費）', 'play an Item upgrade from your discard pile (3 less)') });
       if (!r) return;
       const uid = r.uid;
       g.delay({
@@ -2450,7 +2452,7 @@
       const p = snap.ctrl;
       const P = g.P(p);
       const top = P.deck.splice(0, g.searchN(p, 8));
-      const ok = top.filter((c) => c.card.t === 'Unit' && g.hasTrait(c.card, 'CLONE'));
+      const ok = top.filter((c) => c.card.t === 'Unit' && g.hasTrait(c, 'CLONE'));
       const pick = ok.length ? await g.pickCards(p, L('選任意張複製人單位（總費用 4 以下）棄掉，本階段可以免費打出', 'Choose Clone units (combined cost 4 or less) to discard; you may play them for free this phase'), ok, 0, ok.length, null, { sumMax: 4 }) : [];
       bottomRandom(g, p, top.filter((c) => !pick.includes(c)));
       for (const c of pick) {
@@ -2481,7 +2483,8 @@
     extend: true,
     whenPlayed(g, u) {
       const p = u.ctrl;
-      (g.G.phaseMods = g.G.phaseMods || []).push({ phaseId: g.G.phaseId, f: (g, x) => (x.ctrl !== p && g.G.attack && g.G.attack.attacker === x && g.G.attack.base ? { p: -2 } : null) });
+      const now = new Set(g.allUnits().map((x) => x.uid)); // 群體本階段效果只套用當下在場的單位（規則 Lasting Effects d；柏偉 12/07 確認）
+      (g.G.phaseMods = g.G.phaseMods || []).push({ phaseId: g.G.phaseId, f: (g, x) => (now.has(x.uid) && x.ctrl !== p && g.G.attack && g.G.attack.attacker === x && g.G.attack.base ? { p: -2 } : null) });
     },
   });
   const nextResistance = (g, u) => g.addNext(u.ctrl, { f: (c) => g.hasTrait(c, 'RESISTANCE'), n: 1, phaseId: g.G.phaseId });
@@ -2693,16 +2696,33 @@
       g.log('logForce', g.P(self.ctrl).name);
     },
   });
+  // 特徵中文名（指名特徵的搜尋清單用；中文模式同時顯示中英文）
+  const TRAIT_ZH = { ARMOR: '護甲', BOUNTY: '賞金', 'BOUNTY HUNTER': '賞金獵人', 'CAPITAL SHIP': '主力艦', CLONE: '複製人', CONDITION: '狀態', CREATURE: '生物', DISASTER: '災難', DROID: '機器人', ENDOR: '恩多', EWOK: '伊沃克', FIGHTER: '戰機', 'FIRST ORDER': '第一軍團', FORCE: '原力', FORTIFICATION: '防禦工事', FRINGE: '邊緣', GAMBIT: '策略', GUNGAN: '岡根', HUTT: '赫特', IMPERIAL: '帝國', INNATE: '天賦', INQUISITOR: '審判官', ITEM: '物品', JAWA: '爪哇', JEDI: '絕地', KAMINOAN: '卡米諾', KASHYYYK: '卡西克', LAW: '執法', LEARNED: '學識', LIGHTSABER: '光劍', MANDALORIAN: '曼達洛人', MODIFICATION: '改裝', MUSICIAN: '樂手', NABOO: '那卜', 'NEW REPUBLIC': '新共和', NIGHT: '夜', NIHIL: '尼希爾', OFFICER: '軍官', OFFICIAL: '官員', PILOT: '駕駛員', PLAN: '計畫', REBEL: '反抗軍', REPUBLIC: '共和國', RESISTANCE: '抵抗組織', SEPARATIST: '分離主義', SITH: '西斯', SPECTRE: '幽靈', SPEEDER: '飛行器', SUPPLY: '補給', TACTIC: '戰術', TANK: '坦克', TATOOINE: '塔圖因', TRANSPORT: '運輸艦', TRICK: '詭計', TROOPER: '士兵', TUSKEN: '塔斯肯', "TWI'LEK": '提列克', UNDEAD: '不死', UNDERWORLD: '黑社會', VEHICLE: '載具', WALKER: '步行機', WEAPON: '武器', WOOKIEE: '伍基' };
+  let ALL_TRAITS = null;
+  const allTraits = () => {
+    if (!ALL_TRAITS) { const s = new Set(); for (const c of SWU.DB.list) for (const t of c.tr || []) s.add(t); ALL_TRAITS = [...s].sort(); }
+    return ALL_TRAITS;
+  };
+  SWU.FX3_TRAITS = { TRAIT_ZH, allTraits };
+  // 柏偉 12/07 確認：可指名全卡池任何特徵（打字搜尋）；基地、棄牌堆、資源、對手裝在我方單位上的升級都算敵方卡片；整個階段有效（離場也繼續）
   def('The First Legion | Vader\'s Fist', 'card', {
     extend: true,
     async onAttack(g, u) {
       const o = 1 - u.ctrl;
+      const O = g.P(o);
       const tr = new Map();
-      for (const c of [...g.P(o).units.map((x) => x.card), ...g.P(o).deck.map((x) => x.card), ...g.P(o).hand.map((x) => x.card), g.P(o).leader.card]) for (const t of c.tr || []) tr.set(t, (tr.get(t) || 0) + 1);
+      const cards = [...O.units.map((x) => x.card), ...O.deck.map((x) => x.card), ...O.hand.map((x) => x.card), ...O.discard.map((x) => x.card), ...O.resources.map((x) => x.card), O.leader.card, O.base.card];
+      for (const h of g.allUnits()) for (const up of h.upgrades) if (up.owner === o && !up.leaderPilot) cards.push(up.card);
+      for (const c of cards) for (const t of c.tr || []) tr.set(t, (tr.get(t) || 0) + 1);
+      // 電腦：選對手卡片裡最常見的特徵（排第一個）；真人：全卡池特徵都能打字搜尋
       const list = [...tr.keys()].sort((a, b) => tr.get(b) - tr.get(a));
+      for (const t of allTraits()) if (!tr.has(t)) list.push(t);
       if (!list.length) return;
-      const i = await g.pickOption(u.ctrl, L('指名一個特徵：敵方卡片本階段失去它', 'Name a Trait: enemy cards lose it this phase'), list, { ctx: { aiPick: 0 } });
-      (g.G.lostTraits = g.G.lostTraits || []).push({ trait: list[Math.max(0, i)], victim: o, phaseId: g.G.phaseId });
+      const lab = (t) => (SWU.lang === 'en' || !TRAIT_ZH[t] ? t : TRAIT_ZH[t] + '（' + t + '）');
+      const i = await g.pickOption(u.ctrl, L('指名一個特徵：敵方卡片本階段失去它', 'Name a Trait: enemy cards lose it this phase'), list.map(lab), { ctx: { aiPick: 0 } });
+      const T = list[Math.max(0, i)];
+      g.log('logNote', 'The First Legion: ' + T);
+      (g.G.lostTraits = g.G.lostTraits || []).push({ trait: T, victim: o, phaseId: g.G.phaseId });
     },
   });
   let ghostBusy = false;
@@ -2961,7 +2981,7 @@
   def('Treacherous Minefield', 'card', {
     async event(g, p, inst) {
       const ar = await chooseArena(g, p, inst.card);
-      (g.G.phaseGrants = g.G.phaseGrants || []).push({ phaseId: g.G.phaseId, match: (g, u) => u.arena === ar, hooks: { async onAttack(g, u) { await g.damageUnit(u, 2, { p }); } } });
+      (g.G.phaseGrants = g.G.phaseGrants || []).push({ phaseId: g.G.phaseId, match: ((now) => (g, u) => now.has(u.uid) && u.arena === ar)(new Set(g.allUnits().map((x) => x.uid))), hooks: { async onAttack(g, u) { await g.damageUnit(u, 2, { p }); } } });
     },
   });
   def('Turbolaser Salvo', 'card', {
@@ -3589,7 +3609,7 @@
   def('General Grievous | Trophy Collector', 'card', {
     upgradeCostOn: (g, u, card, t) => (t === u && g.hasTrait(card, 'LIGHTSABER') ? g.aspectPenalty(u.ctrl, card) : 0),
     async onAttack(g, u) {
-      if (u.upgrades.filter((x) => g.hasTrait(x.card, 'LIGHTSABER')).length < 4) return;
+      if (u.upgrades.filter((x) => g.hasTrait(x, 'LIGHTSABER')).length < 4) return;
       for (let i = 0; i < 4; i++) {
         const t = await g.pickUnit(u.ctrl, L(`擊敗敵方單位（${i + 1}/4）`, `Defeat an enemy unit (${i + 1}/4)`), (x) => x.ctrl !== u.ctrl, { ctx: { harm: true, op: 'defeat' } });
         if (!t) break;
@@ -3927,6 +3947,8 @@
       const t = await g.pickUnit(u.ctrl, L('可以選另一個友方地下社會單位承受這次攻擊的傷害', 'You may choose another friendly Underworld unit to take the damage for this attack'), (x) => x !== u && x.ctrl === u.ctrl && g.hasTrait(x, 'UNDERWORLD'), { optional: true });
       if (t) u.maulRedirect = { attackId: atk.id, uid: t.uid };
     },
+    canPrevent: (g, s, u) => u === s && !!s.maulRedirect && !!g.G.attack && g.G.attack.id === s.maulRedirect.attackId && !!g.findUnit(s.maulRedirect.uid),
+    freePrevent: (g, s, u) => u === s && !!s.maulRedirect,
     async preventDamage(g, s, u, n, src) {
       if (u !== s || !s.maulRedirect || !g.G.attack || g.G.attack.id !== s.maulRedirect.attackId) return false;
       const t = g.findUnit(s.maulRedirect.uid);
@@ -3937,7 +3959,7 @@
   });
   def('Mechanize', 'card', {
     async event(g, p) {
-      const r = await playFromDiscard(g, p, g.P(p).discard.filter((c) => c.card.t === 'Unit' && !g.hasTrait(c.card, 'VEHICLE')), cardOf('Mechanize'), { prompt: L('從棄牌堆打出一個非載具單位（付費）', 'play a non-Vehicle unit from your discard pile (paying its cost)') });
+      const r = await playFromDiscard(g, p, g.P(p).discard.filter((c) => c.card.t === 'Unit' && !g.hasTrait(c, 'VEHICLE')), cardOf('Mechanize'), { prompt: L('從棄牌堆打出一個非載具單位（付費）', 'play a non-Vehicle unit from your discard pile (paying its cost)') });
       if (r && r.uid && g.findUnit(r.uid)) g.giveExp(g.findUnit(r.uid));
     },
   });
@@ -4019,7 +4041,7 @@
   def('Palpatine\'s Return', 'card', {
     async event(g, p) {
       const P = g.P(p);
-      const disc = (c) => (g.hasTrait(c.card, 'FORCE') ? 8 : 6);
+      const disc = (c) => (g.hasTrait(c, 'FORCE') ? 8 : 6);
       const cs = P.discard.filter((c) => c.card.t === 'Unit' && g.canPay(p, Math.max(0, g.costOf(p, c.card) - disc(c))));
       if (!cs.length) return;
       const pk = await g.pickCards(p, L('從棄牌堆打出一個單位（少 6 費；原力單位少 8 費）', 'Play a unit from your discard pile (6 less; Force: 8 less)'), cs, 0, 1);
@@ -4071,7 +4093,8 @@
   def('Privateer Crew', 'card', { whenPlayed: (g, u) => smug(g, u.uid) && g.giveExp(u, 3) });
   def('Pyrrhic Assault', 'card', {
     event(g, p) {
-      phaseGrant(g, (g, u) => u.ctrl === p, {
+      const now = new Set(g.P(p).units.map((x) => x.uid)); // 只套用當下在場的友方單位
+      phaseGrant(g, (g, u) => u.ctrl === p && now.has(u.uid), {
         async whenDefeated(g, snap) {
           await dmgPick(g, snap.ctrl, 2, L('對一個敵方單位造成 2 點傷害', 'Deal 2 damage to an enemy unit'), (x) => x.ctrl !== snap.ctrl, false);
         },
@@ -4566,7 +4589,7 @@
   def('Trandoshan Hunters', 'card', { whenPlayed: (g, u) => enemyBounty(g, u.ctrl) && g.giveExp(u) });
   def('Tranquility | Inspiring Flagship', 'card', {
     async whenPlayed(g, u) {
-      const cs = g.P(u.ctrl).discard.filter((c) => c.card.t === 'Unit' && g.hasTrait(c.card, 'REPUBLIC'));
+      const cs = g.P(u.ctrl).discard.filter((c) => c.card.t === 'Unit' && g.hasTrait(c, 'REPUBLIC'));
       if (!cs.length) return;
       const pk = await g.pickCards(u.ctrl, L('可以把棄牌堆一個共和國單位收回手牌', 'You may return a Republic unit from your discard pile to your hand'), cs, 0, 1);
       if (pk.length) moveDiscardToHand(g, u.ctrl, pk[0].uid);

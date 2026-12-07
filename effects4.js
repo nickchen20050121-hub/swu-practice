@@ -1547,14 +1547,14 @@
   def('Eject', 'card', {
     async event(g, p, inst) {
       const ups = [];
-      for (const h of g.allUnits()) for (const up of h.upgrades) if ((up.pilot || g.hasTrait(up.card, 'PILOT')) && !up.leaderPilot && up.card.t === 'Unit') ups.push({ uid: up.uid, card: up.card, host: h, up });
+      for (const h of g.allUnits()) for (const up of h.upgrades) if ((up.pilot || g.hasTrait(up, 'PILOT')) && !up.leaderPilot && up.card.t === 'Unit') ups.push({ uid: up.uid, card: up.card, host: h, up });
       if (ups.length) {
         const pk = await g.pickCards(p, `${N(inst)}：${L('選一張駕駛員升級', 'choose a Pilot upgrade')}`, ups, 1, 1);
         const x = pk[0];
         if (x) {
           x.host.upgrades = x.host.upgrades.filter((y) => y !== x.up);
           const ctrl = x.up.owner;
-          const u = g.makeUnit({ uid: x.up.uid, card: x.up.card, owner: x.up.owner }, ctrl, { exhausted: true });
+          const u = g.makeUnit({ uid: x.up.uid, card: x.up.card, owner: x.up.owner }, ctrl, { exhausted: true, hidden: false });
           u.arena = 'Ground';
           g.P(ctrl).units.push(u);
           g.log('logNote', L(`${N(x.up)} 彈射到地面`, `${x.up.card.n} ejects to the ground arena`));
@@ -2382,7 +2382,7 @@
   def('Leia Organa | Of A Secret Bloodline', 'unit', { onAttack: (g, u) => leiaBlood(g, u.ctrl, u, true) });
   // 莉亞（駕駛員就位）：可以用駕駛員單位或身上有駕駛員的單位攻擊，+1/+0 並獲得回復 1
   def('Leia Organa | Pilots, To Your Stations', 'card', {
-    whenPlayed: (g, u) => attackWith(g, u.ctrl, u, (x) => g.hasTrait(x, 'PILOT') || x.upgrades.some((y) => y.pilot || y.leaderPilot || g.hasTrait(y.card, 'PILOT')), () => ({ power: 1, kw: { Restore: 1 } }), { optional: true }),
+    whenPlayed: (g, u) => attackWith(g, u.ctrl, u, (x) => g.hasTrait(x, 'PILOT') || x.upgrades.some((y) => y.pilot || y.leaderPilot || g.hasTrait(y, 'PILOT')), () => ({ power: 1, kw: { Restore: 1 } }), { optional: true }),
   });
   // 莉亞（愛你的人）
   def('Leia Organa | Someone Who Loves You', 'leader', {
