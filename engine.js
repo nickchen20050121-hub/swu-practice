@@ -2060,6 +2060,8 @@
         // 攻擊開始時登記的「攻擊結束時」（升級給的能力：攻擊者被打死也照樣觸發）
         for (const fn of atk.endHooks || []) await this.safe(fn);
         await this.fire(p, 'onFriendlyAttackEnd', atk);
+        // Support 借來的「攻擊結束時」：攻擊者被打死也照樣觸發（柏偉 12/08：Rukh 支援的隊友互換掉，擊殺對方單位就要給優勢代幣）
+        { const bw = attacker.borrow, h = bw && bw.attackId === atk.id && bw.snap && bw.snap.hooks && bw.snap.hooks.onFriendlyAttackEnd; if (h && !this.findUnit(attacker.uid)) await this.safe(() => h(this, attacker, atk)); }
         // Advantage 代幣
         for (const u of [attacker, atk.defender]) {
           if (u && this.findUnit(u.uid) && !this.P(u.ctrl).units.some((o) => { const oe = this.eff(o); return oe && oe.keepAdvantage; })) u.upgrades = u.upgrades.filter((x) => x.card.n !== 'Advantage');
@@ -2238,6 +2240,8 @@
       const G = this.G;
       G.phase = 'action';
       G.phaseId++;
+      // 「本階段」的加血效果到期：傷害超過血量的單位要馬上被擊敗（柏偉 12/08：以前要等到下一次狀態檢查，例如對手部署領袖時才死）
+      await this.checkState();
       G.active = G.initiative;
       G.consecutivePasses = 0;
       G.initiativeTaken = false;
@@ -2278,6 +2282,8 @@
       const G = this.G;
       G.phase = 'regroup';
       G.phaseId++;
+      // 「本階段」的加血效果到期：傷害超過血量的單位要馬上被擊敗（柏偉 12/08：以前要等到下一次狀態檢查，例如對手部署領袖時才死）
+      await this.checkState();
       this.log('logRegroup');
       for (const d of (G.delayed || []).filter((d) => d.at === 'regroupStart' && d.round === G.round)) await this.safe(() => d.run(this));
       for (const q of [G.initiative, 1 - G.initiative]) await this.fire(q, 'onRegroupStart');

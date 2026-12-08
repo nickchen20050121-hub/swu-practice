@@ -682,7 +682,7 @@
         yuna = ms[Math.floor(Math.random() * ms.length)];
       } else yuna = deckById(S.lobby.yuna);
       if (!mine || !yuna) return;
-      S.match = S.lobby.mode === 'bo3' ? { mine: JSON.parse(JSON.stringify(mine)), yuna: SWU.Deck.ensureSide(JSON.parse(JSON.stringify(yuna))), wins: [0, 0], game: 1, seen: [], lastLoser: null } : null;
+      S.match = S.lobby.mode === 'bo3' ? { mine: JSON.parse(JSON.stringify(mine)), yuna: JSON.parse(JSON.stringify(yuna)) /* 只用牌組自己的備牌，不自動補（柏偉 12/09：沒放的牌不能出現） */, wins: [0, 0], game: 1, seen: [], lastLoser: null } : null;
     }
     if (SWU.AI.hasClaude()) await learnCards([...deckCardsFor(mine), ...deckCardsFor(yuna)]);
     const mk = (d, name) => ({ name, leader: SWU.Deck.card(d.leader), base: SWU.Deck.card(d.base), cards: SWU.Deck.expand(d) });

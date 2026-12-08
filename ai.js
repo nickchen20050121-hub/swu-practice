@@ -913,15 +913,17 @@
     if (req.kind === 'option') return [ctx.aiPick != null && opts.some((o) => o.id === ctx.aiPick) ? ctx.aiPick : 0];
     // 單位／目標
     // 效果本身標明了有害／有益就照它（橫置、彈回這類字面上不像攻擊的也算有害）
-    const harm = ctx.harm != null && !(H.cfg && H.cfg.oldHarm) ? !!ctx.harm : HARM.test(req.prompt);
+    // 回血是有益的：提示裡有「damage」也不能當成有害（以前會幫對手回血）
+    const healing = ctx.op === 'heal' || ctx.op === 'healBase' || (ctx.harm !== true && /(^|[^a-z])heal(?!th)|回復|回血/i.test(req.prompt));
+    const harm = healing ? false : ctx.harm != null && !(H.cfg && H.cfg.oldHarm) ? !!ctx.harm : HARM.test(req.prompt);
     let bestO = null;
     let bestS = -Infinity;
     for (const o of opts) {
       let s = 0;
       if (String(o.id).startsWith('base')) {
         const b = +String(o.id).slice(4);
-        s = b !== p ? 3 : -9;
-        if (ctx.uid) {
+        s = healing ? (b === p ? ((g.P(p).base.damage || 0) > 0 ? 3 : 0.1) : -9) : b !== p ? 3 : -9;
+        if (ctx.uid && !healing) {
           const u = g.findUnit(ctx.uid);
           if (u) {
             const best = H.bestAttack(g, u);
@@ -932,7 +934,9 @@
         const u = g.findUnit(o.id);
         if (!u) continue;
         const enemy = u.ctrl !== p;
-        if (ctx.uid && enemy) {
+        if (healing) {
+          s = enemy ? -H.unitValue(g, u) - 5 : u.damage > 0 ? H.unitValue(g, u) + u.damage : 0.1;
+        } else if (ctx.uid && enemy) {
           const a = g.findUnit(ctx.uid);
           const best = a && H.bestAttack(g, a);
           s = best && best.target === u ? 100 : H.unitValue(g, u) * 0.1;
