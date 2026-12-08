@@ -577,6 +577,14 @@
       const dp = this.dealerOf(src);
       return dp != null && this.G.players[dp] && this.G.players[dp].units.some((x) => x.card.key === 'Ty Yorrick | Monster Hunter' && !this.isBlank(x));
     }
+    // 投降：這局算 p 輸（柏偉 12/09 要的投降按鈕）；之後任何輸入都直接結束這局
+    concede(p) {
+      if (this.G.winner != null) return;
+      this.G.conceded = p;
+      this.G.winner = 1 - p;
+      this.log('logWin', this.P(1 - p).name);
+      this.emit({ type: 'gameover' });
+    }
     winGame(p) {
       if (this.G.winner != null) return;
       this.G.winner = p;
@@ -703,7 +711,9 @@
         this.replaying = false;
         this.emit({ type: 'replay-done' });
       }
+      if (this.G.conceded != null) throw new GameOver();
       const v = await fn();
+      if (this.G.conceded != null) throw new GameOver();
       this.rec.push({ p, k: kind, v: v === undefined ? null : JSON.parse(JSON.stringify(v)) });
       return v;
     }

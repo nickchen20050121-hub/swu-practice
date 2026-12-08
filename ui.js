@@ -2544,7 +2544,8 @@
           init ? h('button', { class: 'ambtn inittok take', title: t('initTokenTake'), onclick: () => askInitiative(init) }, h('span', { class: 'coin' }, '★'), t('initToken')) : mb('init', t('initToken'), 0, false, null),
           pass ? h('button', { class: 'ambtn passbtn', onclick: () => settle(pass) }, t('passBig')) : mb('pass', t('passBig'), 0, false, null),
           mb('undo', '↶ ' + t('undo'), 0, !!u, doUndo, 'undobtn'),
-          h('button', { class: 'ambtn ghost', onclick: () => openManualModal(true) }, t('manualTools'))
+          h('button', { class: 'ambtn ghost', onclick: () => openManualModal(true) }, t('manualTools')),
+          h('button', { class: 'ambtn ghost concede', title: SWU.lang === 'en' ? 'Concede this game' : '投降：這局算你輸', onclick: () => { const g = S.game; if (!g || g.G.winner != null) return; if (!confirm(SWU.lang === 'en' ? 'Concede this game? It counts as a loss.' : '確定要投降嗎？這局會算你輸。')) return; g.concede(0); settle(null); } }, SWU.lang === 'en' ? '🏳 Concede' : '🏳 投降')
         )
       );
     }
