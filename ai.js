@@ -145,6 +145,8 @@
         s = b ? R.atk0 + b.s * R.atkM : -1;
       } else if (a.type === 'deploy') {
         s = R.deploy;
+        // 能部署成駕駛員時給 +pilotPref（原本兩種同分永遠選單位）；規則層 A/B 兩輪都明顯變強（notes/README.md 2026-12-09）
+        if (a.pilot && H.cfg && H.cfg.pilotPref) s += H.cfg.pilotPref;
         // 部署效果會打回「本階段被擊敗」的單位（Maul | Old Master）：先獻祭再部署（cfg.sacDeploy）
         if (H.cfg && H.cfg.sacDeploy && H.replayDeploy(g, p)) {
           const rv = H.replayValue(g, p);
@@ -663,7 +665,7 @@
   // 6～7：推演看到下一回合（h2）、每個候選多抽幾種對手手牌、想更久
   // 所有等級共用的開關（2026-12-07 姊姊，規則層成對 A/B 確認變強）：
   // maulQ＋sacDeploy＋maulTh 2：部署會打回本階段被擊敗單位的領袖（Maul | Old Master），先獻祭再部署、祭品夠好才按；meta16 兩輪 600 組 66:37（p≈0.004）
-  H.BASECFG = { maulQ: 1, sacDeploy: 1, maulTh: 2 };
+  H.BASECFG = { maulQ: 1, sacDeploy: 1, maulTh: 2, pilotPref: 1 };
   H.LEVELS = {
     1: {},
     2: { smart: { initFix: true, attackFirst: 0.5 } },
