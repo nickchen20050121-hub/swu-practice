@@ -666,6 +666,56 @@
   // 所有等級共用的開關（2026-12-07 姊姊，規則層成對 A/B 確認變強）：
   // maulQ＋sacDeploy＋maulTh 2：部署會打回本階段被擊敗單位的領袖（Maul | Old Master），先獻祭再部署、祭品夠好才按；meta16 兩輪 600 組 66:37（p≈0.004）
   H.BASECFG = { maulQ: 1, sacDeploy: 1, maulTh: 2, pilotPref: 1 };
+  // Lv8（cfg.tsearch，2026-12-16 兩輪各 3300 組 416:273 z5.45、415:303 z4.18）：卡片效果要選單位／目標時，每個選項都推演一次（先看下一步、再打到這回合結束），挑最好的
+  H.searchChoice = async function (g, p, req, opt = {}) {
+    if (!SWU.engineRT || !g.rec || g.replaying) return null;
+    if (!(req.kind === 'target' || req.kind === 'unit') || (req.max || 1) !== 1) return null;
+    const ctx = req.ctx || {};
+    if (ctx.regroupResource || ctx.setupResource) return null;
+    const opts = req.options.map((o) => [o.id]);
+    if (req.min === 0) opts.push([]);
+    if (opts.length < 2 || opts.length > 10) return null;
+    const STOP = { stop: true };
+    let rt = SWU.engineRT.get();
+    const sim = async (v, roll) => {
+      let score = null, n = 0;
+      const mk = () => ({
+        chooseAction: async (g2, who, acts2) => {
+          if (roll && acts2 && acts2.length && n++ < 100) return H.chooseAction(g2, who, acts2);
+          score = H.evalState(g2, p) - (who !== p ? H.oppThreat(g2, p) * 0.6 : 0);
+          throw STOP;
+        },
+        choose: async (g2, qq, r2) => {
+          if (r2.ctx && r2.ctx.regroupResource) { score = H.evalState(g2, p); throw STOP; }
+          return H.choose(g2, qq, r2);
+        },
+        distribute: undefined,
+        resolveManual: async () => {},
+      });
+      const g2 = new SWU.Game(g.decks, [mk(), mk()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: 'c', v }] });
+      const ce = console.error;
+      console.error = () => {};
+      try { await g2.run(); } catch (e) { if (e !== STOP) {} } finally { console.error = ce; }
+      if (score == null) score = H.evalState(g2, p);
+      if (g2.G.log.some((l) => l.k === 'logEffectError' && !/stop/.test(String(l.a[0])) && l.a[0] !== '[object Object]')) score -= 5;
+      return score;
+    };
+    let best = null, bestS = -Infinity;
+    const scores = [];
+    try {
+      for (const v of opts) {
+        const s = (await sim(v, true)) + 0.3 * (await sim(v, false));
+        scores.push(s);
+        if (s > bestS) ((bestS = s), (best = v));
+      }
+    } finally {
+      SWU.engineRT.set(rt);
+    }
+    // 各選項分數都一樣（推演看不出差別）→ 交給固定公式
+    if (scores.every((x) => Math.abs(x - scores[0]) < 1e-6)) return null;
+    return best;
+  };
+  H.BASECFG = { maulQ: 1, sacDeploy: 1, maulTh: 2, pilotPref: 1 };
   H.LEVELS = {
     1: {},
     2: { smart: { initFix: true, attackFirst: 0.5 } },
@@ -675,7 +725,7 @@
     6: { smart: { initFix: true, attackFirst: 0.5, rollout: 20, top: 14, risk: 0.3, samples: 2, h2: true, tA: 5000, tB: 10000 } },
     7: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, samples: 2, h2: true, tA: 6000, tB: 14000 } },
     // 8（2026-11-25 柏偉要求）：作弊，推演時直接用真實的對手手牌和雙方牌庫順序（不重洗、不猜）
-    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true, resPlot: 4 } },
+    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true, resPlot: 4, tsearch: true } },
   };
   H.randomAct = function (g, p, acts) {
     const real = acts.filter((a) => !a.manual && a.type !== 'manualAbility' && a.type !== 'manualLeader');
@@ -1035,6 +1085,13 @@
         }
         if (!useClaude('choice') || req.options.length <= 1) {
           await wait(Math.min(400, AI.settings.delay));
+          const L8 = H.LEVELS[AI.levelNum()] || {};
+          if (L8.smart && L8.smart.tsearch) {
+            let v = null;
+            try { v = await H.searchChoice(g, p, req); } catch (e) { console.warn('searchChoice failed', e); }
+            H.cfg = { ...H.BASECFG, ...L8.smart };
+            if (v) return v;
+          }
           return H.levelChoose(g, p, req, AI.levelNum());
         }
         return claudeOr(
