@@ -30,7 +30,8 @@
   function parseKeywords(text) {
     const k = {};
     for (const raw of String(text).split('\n')) {
-      const line = raw.trim();
+      // 早期系列（SOR、SHD）的卡面關鍵字是全大寫（SENTINEL、AMBUSH…），先轉成一般寫法再比對（三妹 12/16 除錯時發現 54 張卡關鍵字沒生效）
+      const line = raw.trim().replace(/^(SENTINEL|OVERWHELM|SABOTEUR|GRIT|AMBUSH|SHIELDED|HIDDEN|SUPPORT|FORTIFY|RAID|RESTORE|EXPLOIT|SMUGGLE|BOUNTY|COORDINATE|PILOTING)\b/, (w) => w[0] + w.slice(1).toLowerCase());
       let m;
       if ((m = line.match(/^(Sentinel|Overwhelm|Saboteur|Grit|Ambush|Shielded|Hidden|Support|Fortify)\b/))) k[m[1]] = true;
       if ((m = line.match(/^Raid (\d+)/))) k.Raid = (k.Raid || 0) + +m[1];
@@ -1027,7 +1028,7 @@
       return alloc;
     }
     distTargets(list, withBaseOf) {
-      const ts = list.map((u) => ({ id: 'u' + u.uid, uid: u.uid, label: u.card.n + ' ' + this.power(u) + '/' + this.remaining(u) }));
+      const ts = list.map((u) => ({ id: 'u' + u.uid, uid: u.uid, max: Math.max(0, this.remaining(u)), label: u.card.n + ' ' + this.power(u) + '/' + this.remaining(u) }));
       if (withBaseOf != null) ts.push({ id: 'base' + withBaseOf, base: withBaseOf, label: this.P(withBaseOf).name + ' ' + SWU.t('baseWord') });
       return ts;
     }
@@ -1622,7 +1623,8 @@
             d.done = true;
             await this.safe(() => d.run(this));
           }
-          G.consecutivePasses = 0;
+          // 規則 1.15.5c：對手剛 Pass、這個行動緊接著搶先攻 → 行動階段立刻結束（三妹 12/16 除錯清單第 9 條）
+          G.consecutivePasses = G.consecutivePasses >= 1 ? 2 : 0;
           return;
         case 'play':
           await this.playCard(p, act.uid, act.from, act.asPilot ? { asPilot: true } : act.paid ? { paid: true, ignoreAspect: act.ignoreAspect } : act.free ? { free: true } : act.discount ? { discount: act.discount } : {});
@@ -1889,7 +1891,7 @@
       const t = this.attackTargets(u, { unitsOnly: !baseOk });
       if (!t.units.length && !t.base) return;
       if (!(await this.yesno(u.ctrl, SWU.t('promptAmbush', u.card.n), { uid: u.uid }))) return;
-      this.ready(u);
+      // 規則 7.5.5：Ambush 不會重置單位，橫置的單位也能直接攻擊（以前先 ready 再攻擊，會誤觸發「單位重置時」的效果）
       await this.attack(u, { unitsOnly: !baseOk, ambush: true });
     }
     async support(u) {
@@ -2313,7 +2315,8 @@
         const cards = await this.pickCards(p, SWU.t('promptResource1'), P.hand, 0, 1, { regroupResource: true });
         for (const c of cards) {
           P.hand = P.hand.filter((x) => x !== c);
-          P.resources.push({ ...c, exhausted: false });
+          // 整備階段放的資源是橫置的（下一步重置才豎直）
+          P.resources.push({ ...c, exhausted: true });
           this.log('logResourced', P.name, 1);
           await this.fire(p, 'onResourced', c);
         }

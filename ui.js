@@ -2197,6 +2197,8 @@
     if (!pd || pd.type !== 'distribute') return;
     const cur = pd.alloc[id] || 0;
     if (d > 0 && distSum(pd) >= pd.req.total) return;
+    // 間接傷害：每個單位最多分到它剩餘的血量（規則 8.35）
+    if (d > 0 && pd.req.indirect) { const t = (pd.req.targets || []).find((x) => x.id === id); if (t && t.max != null && cur >= t.max) return; }
     if (d < 0 && !cur) return;
     pd.alloc[id] = cur + d;
     if (!pd.alloc[id]) delete pd.alloc[id];
