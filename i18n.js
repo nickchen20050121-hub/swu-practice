@@ -185,7 +185,8 @@
       const z = ZH[card.key];
       if (z) return (leaderUnit ? z.bt : z.tx) || '';
     }
-    return (leaderUnit ? card.bt : card.tx) || '';
+    // dtx／dbt：2026/1 官方改字後的顯示文字（tools/errata_2026.js），引擎仍讀 tx／bt
+    return (leaderUnit ? card.dbt || card.bt : card.dtx || card.tx) || '';
   };
   SWU.cardEp = function (card, lang = SWU.lang) {
     if (!card.ep) return '';

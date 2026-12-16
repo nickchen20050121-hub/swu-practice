@@ -73,6 +73,16 @@ const put = (g, p, key, opts = {}) => { const c = card(key); if (!c) throw new E
     await g.damageUnit(u, 3, {});
     ok(u.upgrades.filter((x) => x.card.n === 'Shield').length === 1 && u.damage === 0, '第33條 兩個護盾被打一次 → 剩 1 盾、0 傷');
   }
+  // 卡片現行文字：Kylo's TIE Silencer | Follow My Lead 攻擊結束後，可以用本階段進場的另一個友方單位攻擊（橫置也行、不能打基地）
+  {
+    const g = newGame({ choose: (g, p, r) => (r.kind === 'yesno' ? true : null) }); g.G.phase = 'action';
+    put(g, 1, 'TIE/ln Fighter'); put(g, 1, 'Battle Droid');
+    const k = put(g, 0, "Kylo's TIE Silencer | Follow My Lead");
+    const fresh = put(g, 0, 'Battle Droid', { exhausted: true }); fresh.playedPhase = g.G.phaseId;
+    await g.attack(k, {}); const b0 = g.P(1).base.damage;
+    const attacked = (g.G.attackers || []).some((a) => a.uid === fresh.uid);
+    ok(attacked && g.P(1).base.damage === b0, "卡片文字 Kylo's TIE Silencer 攻擊結束 → 本階段進場的單位再攻擊（不打基地）", 'attacked=' + attacked + ' base=' + g.P(1).base.damage);
+  }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();

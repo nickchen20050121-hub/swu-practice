@@ -1229,6 +1229,15 @@
       const P = g.P(p);
       (P.discardPlays = P.discardPlays || []).push({ uid: c.uid, phaseId: g.G.phaseId });
     },
+    // 官方現行文字（2026/1 改字）多了這段：攻擊結束時可以用另一個本階段進場的友方單位攻擊（橫置也行），不能打基地
+    async onFriendlyAttackEnd(g, self, atk) {
+      if (atk.attacker.uid !== self.uid || !g.findUnit(self.uid)) return;
+      const p = self.ctrl;
+      const ok = (x) => x !== self && x.playedPhase === g.G.phaseId && !x.cantAttack && g.attackTargets(x, { unitsOnly: true }).units.length;
+      if (!g.P(p).units.some(ok)) return;
+      const t = await g.pickUnit(p, L('可以用另一個本階段進場的友方單位攻擊（不能打基地）', 'You may attack with another friendly unit that entered play this phase (not bases)'), ok, { optional: true });
+      if (t) await g.attack(t, { unitsOnly: true });
+    },
   });
   def('L3-37 | Get Out of My Seat', 'card', {
     extend: true,
