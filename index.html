@@ -31,7 +31,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--f-body)}
-body{min-height:100vh}
+body{min-height:100vh;min-height:100dvh}
 [hidden]{display:none!important}
 button,select,input,textarea{font:inherit;color:inherit}
 button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;transition:background .15s,border-color .15s}
@@ -480,6 +480,8 @@ body.sideopen .logbtn,body.sideopen .fulllog{background:var(--accent2)!important
 .zbody .pilepair{display:flex;gap:6px;justify-content:center}
 .logbtn{display:none;cursor:pointer}
 body.ingame{height:100dvh;overflow:hidden}
+/* 棋盤：取消雙擊縮放的延遲、長按不選字不跳選單（三妹清單 5A-8；沒有禁止雙指縮放） */
+body.ingame .board{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.ingame #app{height:100dvh;display:flex;flex-direction:column}
 body.ingame header.top{padding-top:6px;padding-bottom:6px}
 body.ingame main#view{flex:1;min-height:0;padding:8px max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px))}
@@ -568,7 +570,7 @@ body:has(.promptbar.effpop.onboard) #board{padding-bottom:120px}
 .promptbar.dist .distlist{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 100%}
 .distrow{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 4px;font-size:13px}
 .distrow.on{border-color:var(--warn);background:rgba(230,160,0,.1)}
-.distrow button{min-height:28px;min-width:28px;padding:0}
+.distrow button{min-height:36px;min-width:36px;padding:0}
 .distleft{font-weight:700;color:var(--warn)}
 .distleft.done{color:var(--accent)}
 .cinfo{display:grid;gap:5px;text-align:left;width:100%;min-width:0}
@@ -644,7 +646,7 @@ body.peekboard #modal,body.peekboard #peek,body.peekboard #zoom{visibility:hidde
 <script src="deck.js?v=202612030442"></script>
 <script src="ai.js?v=202612160300"></script>
 <script src="sfx.js?v=202612030500"></script>
-<script src="ui.js?v=202612161100"></script>
+<script src="ui.js?v=202612161300"></script>
 <script>SWU.boot();</script>
 </body>
 </html>

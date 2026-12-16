@@ -2396,6 +2396,8 @@
               }
               S.selUid = c.uid;
               setPreview(c.card, 'card', acts, { top: true });
+              // 不能打出時說明原因（三妹清單 5A-4：不能只是變灰）
+              if (pd && pd.type === 'action' && !acts.length) { const why = whyCantPlay(g, c, pen); if (why) toast(why); }
               renderBoard();
             },
             onkeydown: (e) => e.key === 'Enter' && acts.length && settle(acts[0]),
@@ -2544,7 +2546,7 @@
           mb('attack', t('amAttack'), attacks.length, attacks.length, toggle('attack')),
           mb('ability', t('amAbility'), abil.length, abil.length, () => (abil.length === 1 ? settle(abil[0]) : openMenu(abil))),
           init ? h('button', { class: 'ambtn inittok take', title: t('initTokenTake'), onclick: () => askInitiative(init) }, h('span', { class: 'coin' }, '★'), t('initToken')) : mb('init', t('initToken'), 0, false, null),
-          pass ? h('button', { class: 'ambtn passbtn', onclick: () => settle(pass) }, t('passBig')) : mb('pass', t('passBig'), 0, false, null),
+          pass ? h('button', { class: 'ambtn passbtn', onclick: () => { if (confirmPass(g, plays, attacks)) settle(pass); } }, t('passBig')) : mb('pass', t('passBig'), 0, false, null),
           mb('undo', '↶ ' + t('undo'), 0, !!u, doUndo, 'undobtn'),
           h('button', { class: 'ambtn ghost', onclick: () => openManualModal(true) }, t('manualTools')),
           h('button', { class: 'ambtn ghost concede', title: SWU.lang === 'en' ? 'Concede this game' : '投降：這局算你輸', onclick: () => { const g = S.game; if (!g || g.G.winner != null) return; if (!confirm(SWU.lang === 'en' ? 'Concede this game? It counts as a loss.' : '確定要投降嗎？這局會算你輸。')) return; g.concede(0); settle(null); } }, SWU.lang === 'en' ? '🏳 Concede' : '🏳 投降')
@@ -2710,6 +2712,27 @@
         min === 0 && req.kind !== 'yesno' ? h('button', { class: 'ghost wide', onclick: () => settle([]) }, t('skip')) : null
       )
     );
+  }
+  function whyCantPlay(g, c, pen) {
+    const zh = SWU.lang !== 'en';
+    const cost = g.costOf(0, c.card), ready = g.readyResources(0), base = c.card.c || 0;
+    if (cost > ready) {
+      const how = pen ? (zh ? `（${base}＋陣營懲罰 ${pen}${cost !== base + pen ? '，含增減費' : ''}）` : ` (${base} + aspect penalty ${pen}${cost !== base + pen ? ', with modifiers' : ''})`) : '';
+      return zh ? `費用 ${cost}${how}，你只有 ${ready} 個豎直資源` : `Costs ${cost}${how}; you have ${ready} ready resources`;
+    }
+    if (c.card.t === 'Upgrade' && !g.upgradeTargets(0, c.card).length) return zh ? '場上沒有可以裝這張升級的單位' : 'No unit can take this upgrade';
+    if (g.cardBanned && g.cardBanned(0, c.card)) return zh ? '這張牌現在被效果禁止打出' : 'An effect prevents playing this card';
+    return zh ? '這張牌現在不能打出（條件不符）' : "This card can't be played right now";
+  }
+  // 還有能用的牌／攻擊卻按 Pass：先確認（三妹清單 5A-5）
+  function confirmPass(g, plays, attacks) {
+    const zh = SWU.lang !== 'en';
+    const ready = g.readyResources(0);
+    const left = [];
+    if (attacks.length) left.push(zh ? `${attacks.length} 個單位可以攻擊` : `${attacks.length} unit(s) can attack`);
+    if (plays.length && ready > 0) left.push(zh ? `${ready} 個豎直資源、${plays.length} 張牌可以打` : `${ready} ready resources and ${plays.length} playable card(s)`);
+    if (!left.length) return true;
+    return confirm(zh ? `你還有 ${left.join('、')}。確定要 Pass 嗎？` : `You still have ${left.join(', ')}. Pass anyway?`);
   }
   function askInitiative(a) {
     const m = $('#modal');
