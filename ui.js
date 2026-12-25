@@ -2942,9 +2942,22 @@
     out.sort((x, y) => SET_ORDER.indexOf(x.set) - SET_ORDER.indexOf(y.set) || x.n - y.n);
     return (c._pr = out);
   }
+  // 顯示哪個系列的編號：復刻卡歸到最新的系列；有選系列時，用選到的系列裡最新的
   function printingOf(c, sets) {
     const pr = printings(c);
-    return (sets && sets.length && pr.find((x) => sets.includes(x.set))) || pr[0] || null;
+    const pool = sets && sets.length ? pr.filter((x) => sets.includes(x.set)) : pr;
+    const last = (pool.length ? pool : pr).slice(-1)[0];
+    return last ? pr.find((x) => x.set === last.set) : null;
+  }
+  const setNo = (x) => x.set + ' ' + String(x.n).padStart(3, '0');
+  function setNoLine(c, sets) {
+    const all = printings(c);
+    const pr = printingOf(c, sets);
+    if (!pr) return null;
+    const zh = SWU.lang === 'zh';
+    const reprint = pr.set !== all[0].set;
+    const others = all.filter((x) => x.set !== pr.set).map(setNo);
+    return h('small', { class: 'setno', title: others.length ? (zh ? '其他系列：' : 'Also in: ') + others.join(zh ? '、' : ', ') : '' }, setNo(pr) + (reprint ? (zh ? ' · 復刻' : ' · Reprint') : ''));
   }
   const TYPE_ORDER = ['Leader', 'Base', 'Unit', 'Event', 'Upgrade'];
   const aspKey = (c) => {
@@ -3234,7 +3247,6 @@
       }
       const n = (S.edit.main[c.key] || 0) + (S.edit.side[c.key] || 0);
       const isSet = S.edit.leader === c.key || S.edit.base === c.key;
-      const pr = printingOf(c, f.sets);
       items.push(
         h(
           'div',
@@ -3253,7 +3265,7 @@
           cardFace(c, 'card'),
           countBadge(n, isSet),
           h('small', {}, SWU.cardName(c), c.s ? ' – ' + SWU.cardSub(c) : ''),
-          pr ? h('small', { class: 'setno' }, pr.set + ' ' + String(pr.n).padStart(3, '0')) : null
+          setNoLine(c, f.sets)
         )
       );
     }
