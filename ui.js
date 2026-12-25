@@ -3056,6 +3056,8 @@
     v.append(h('div', { class: 'builder', id: 'builder' }));
     renderBuilderBody();
   }
+  // 搜尋結果卡片右上角的標籤：張數，或領袖／基地的勾
+  const countBadge = (n, isSet) => (n || isSet ? h('span', { class: 'count' }, n ? '×' + n : '✓') : null);
   function renderBuilderBody(opts = {}) {
     const root = $('#builder');
     if (!root) return;
@@ -3073,7 +3075,12 @@
       for (const el of root.querySelectorAll('.rcard[data-anchor]')) {
         const k = el.getAttribute('data-anchor').slice(2);
         const n = (S.edit.main[k] || 0) + (S.edit.side[k] || 0);
-        el.classList.toggle('indeck', !!(n || S.edit.leader === k || S.edit.base === k));
+        const isSet = S.edit.leader === k || S.edit.base === k;
+        el.classList.toggle('indeck', !!(n || isSet));
+        const old = el.querySelector(':scope > .count');
+        if (old) old.remove();
+        const badge = countBadge(n, isSet);
+        if (badge) el.querySelector(':scope > small').before(badge);
       }
       root.style.minHeight = '';
       if (Math.abs(window.scrollY - winY0) > 1) window.scrollTo(0, winY0);
@@ -3244,7 +3251,7 @@
             },
           },
           cardFace(c, 'card'),
-          n ? h('span', { class: 'count' }, '×' + n) : isSet ? h('span', { class: 'count' }, '✓') : null,
+          countBadge(n, isSet),
           h('small', {}, SWU.cardName(c), c.s ? ' – ' + SWU.cardSub(c) : ''),
           pr ? h('small', { class: 'setno' }, pr.set + ' ' + String(pr.n).padStart(3, '0')) : null
         )
