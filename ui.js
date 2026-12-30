@@ -668,6 +668,23 @@
   }
 
   // ---------- 開局 ----------
+  const mkSeat = (d, name) => ({ name, leader: SWU.Deck.card(d.leader), base: SWU.Deck.card(d.base), cards: SWU.Deck.expand(d) });
+  function mkAI() {
+    return SWU.AI.makePlayer({
+      say: (text) => {
+        S.chat.push({ who: 'yuna', text });
+        renderChat();
+      },
+      thinking: (v) => {
+        S.thinking = v;
+        renderStatus();
+      },
+      error: (e) => {
+        S.chat.push({ who: 'sys', text: t('aiError', String(e.message || e).slice(0, 120)) });
+        renderChat();
+      },
+    });
+  }
   async function startGame(next) {
     let mine, yuna;
     const gopts = { askInitiative: true, randomFirst: true, manualPass: 0 };
@@ -686,27 +703,65 @@
       S.match = S.lobby.mode === 'bo3' ? { mine: JSON.parse(JSON.stringify(mine)), yuna: JSON.parse(JSON.stringify(yuna)) /* 只用牌組自己的備牌，不自動補（柏偉 12/09：沒放的牌不能出現） */, wins: [0, 0], game: 1, seen: [], lastLoser: null } : null;
     }
     if (SWU.AI.hasClaude()) await learnCards([...deckCardsFor(mine), ...deckCardsFor(yuna)]);
-    const mk = (d, name) => ({ name, leader: SWU.Deck.card(d.leader), base: SWU.Deck.card(d.base), cards: SWU.Deck.expand(d) });
-    const aiPlayer = SWU.AI.makePlayer({
-      say: (text) => {
-        S.chat.push({ who: 'yuna', text });
-        renderChat();
-      },
-      thinking: (v) => {
-        S.thinking = v;
-        renderStatus();
-      },
-      error: (e) => {
-        S.chat.push({ who: 'sys', text: t('aiError', String(e.message || e).slice(0, 120)) });
-        renderChat();
-      },
-    });
+    const mk = mkSeat, aiPlayer = mkAI();
     S.chat = [{ who: 'yuna', text: SWU.friendMode() ? t('friendHello') : SWU.lang === 'zh' ? '嘿嘿，請多指教～我會認真打的喔 (｡･ω･｡)' : "Hehe, let's have a good game~ I'll do my best!" }];
     if (S.game) recordGame(S.game, true);
     const g = new SWU.Game([mk(mine, SWU.playerName()), mk(yuna, SWU.friendMode() ? 'AI' : SWU.lang === 'zh' ? '由奈' : 'Yuna')], [humanIO, aiPlayer], gopts);
+    g.src = { mine: JSON.parse(JSON.stringify(mine)), yuna: JSON.parse(JSON.stringify(yuna)) };
     attachGame(g);
     showIntro(g);
   }
+  // ---------- 不小心重新整理也能接著打：每一步存起來，打開網頁時問要不要接回去 ----------
+  const LKEY = 'swu.live.v1';
+  const codeVer = () => [...document.scripts].map((x) => x.src).filter((x) => /(engine|effects\d*|programs|pilots|cards)\.js/.test(x)).map((x) => x.split('v=')[1] || '').join('.');
+  const Live = {
+    clear() { try { localStorage.removeItem(LKEY); } catch (e) {} },
+    save(g) {
+      if (!g || !g.src || g.practice || g.quiz || g.replaying) return;
+      if (g.G.winner != null) return Live.clear();
+      if (g._liveN === g.rec.length) return;
+      g._liveN = g.rec.length;
+      try { localStorage.setItem(LKEY, JSON.stringify({ v: codeVer(), at: Date.now(), src: g.src, names: g.decks.map((d) => d.name), opts: { ...g.opts, replay: undefined }, seed: g.seed, uid0: g.uid0, rec: g.rec, round: g.G.round, match: S.match, level: SWU.AI.settings.level })); } catch (e) {}
+    },
+    get() {
+      try {
+        const d = JSON.parse(localStorage.getItem(LKEY) || 'null');
+        return d && d.v === codeVer() && d.rec && d.rec.length > 1 && Date.now() - d.at < 24 * 3600e3 ? d : null;
+      } catch (e) { return null; }
+    },
+  };
+  function resumeLive(d) {
+    closeModal();
+    try {
+      const { replay, onReplayEnd, ...opts } = d.opts || {};
+      S.match = d.match || null;
+      if (d.level != null) { SWU.AI.settings.level = d.level; SWU.AI.save(); }
+      const g = new SWU.Game([mkSeat(d.src.mine, d.names[0]), mkSeat(d.src.yuna, d.names[1])], [humanIO, mkAI()], { ...opts, seed: d.seed, uid0: d.uid0, replay: d.rec });
+      g.src = d.src;
+      S.chat = [];
+      S.tab = 'play';
+      attachGame(g);
+      flash(SWU.lang === 'en' ? 'Back in your game.' : '接回剛剛那局了');
+    } catch (e) { console.error(e); Live.clear(); S.game = null; render(); }
+  }
+  function offerResume() {
+    const d = Live.get();
+    if (!d) return;
+    const en = SWU.lang === 'en', m = h('div', { class: 'modal liveask' }); // 首頁沒有 #modal，自己建一個
+    m.append(h('div', { class: 'dialog' }, h('h3', {}, en ? 'Your last game is not finished' : '剛剛那局還沒打完'), h('p', {}, `${d.src.mine.name || ''} vs ${d.src.yuna.name || ''}　` + (en ? `Round ${d.round}` : `第 ${d.round} 回合`)), h('div', { class: 'row end' }, h('button', { class: 'ghost', onclick: () => (Live.clear(), m.remove()) }, en ? 'No, start over' : '不用了'), h('button', { class: 'primary big', onclick: () => (m.remove(), resumeLive(d)) }, en ? 'Continue' : '接著打'))));
+    document.body.append(m);
+  }
+  // 手機往下拉會重新整理：畫面已經在最上面還往下拉時擋掉（裡面可以捲的區塊照常捲）
+  let pullY = null, pullX = 0;
+  addEventListener('touchstart', (e) => { pullY = e.touches.length === 1 ? e.touches[0].clientY : null; pullX = e.touches.length ? e.touches[0].clientX : 0; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (pullY == null || e.touches.length !== 1 || !e.cancelable) return;
+    const dy = e.touches[0].clientY - pullY;
+    if (dy <= 0 || Math.abs(e.touches[0].clientX - pullX) > dy) return;
+    for (let n = e.target; n && n.nodeType === 1; n = n.parentElement) if (n.scrollTop > 0) return;
+    if ((document.scrollingElement || document.documentElement).scrollTop > 0) return;
+    e.preventDefault();
+  }, { passive: false });
   // ---------- 教由奈（主人模式）：重播到由奈自我對戰的某個局面，柏偉作答，存起來給 Claude 分析 ----------
   const QKEY = 'swu.quiz.v1';
   const QuizLog = {
@@ -870,6 +925,7 @@
     closeModal();
     hidePeek();
     const g = new SWU.Game(old.decks, old.io, { ...old.opts, seed: old.seed, uid0: old.uid0, replay: old.rec.slice(0, u.to) });
+    g.src = old.src;
     if (old.quiz) (g.quiz = old.quiz), (g._logged = true);
     if (old.practice) (g.practice = old.practice), (g._logged = g._counted = true);
     attachGame(g);
@@ -1252,6 +1308,7 @@
   addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && S.game && S.game.G.winner == null)
       try {
+        Live.save(S.game);
         recordGame(S.game, 'auto');
       } catch (e) {}
   });
@@ -1261,6 +1318,7 @@
     S.pending = null;
     g.on((ev) => {
       if (g.replaying && ev.type !== 'gameover') return;
+      if (ev.type === 'update' || ev.type === 'gameover') Live.save(g);
       if (ev.type === 'replay-done') {
         renderLog();
         renderBoard();
@@ -4103,6 +4161,7 @@
     installBoardPeek();
     render();
     if (sharedMsg) setTimeout(() => flash(sharedMsg), 300);
+    else offerResume();
   };
   const D_count = (deck) => SWU.Deck.count(deck) + SWU.Deck.count(deck, 'side');
 })();
