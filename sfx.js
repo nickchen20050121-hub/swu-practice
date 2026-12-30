@@ -18,7 +18,15 @@
       if (!C) return null;
       ctx = new C();
       master = ctx.createGain();
-      master.connect(ctx.destination);
+      const lim = ctx.createDynamicsCompressor(); // 好幾個聲音一起響也不破音
+      lim.threshold.value = -14; lim.ratio.value = 6; lim.attack.value = 0.003; lim.release.value = 0.18;
+      master.connect(lim).connect(ctx.destination);
+      // 一點點空間感
+      const len = ctx.sampleRate * 0.9, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+      const cv = ctx.createConvolver(), wet = ctx.createGain();
+      cv.buffer = ir; wet.gain.value = 0.16;
+      master.connect(cv).connect(wet).connect(lim);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     master.gain.value = 0.35 * vol();
@@ -73,10 +81,12 @@
   const SOUNDS = {
     play: () => noise(2400, 700, 0.14, 0.5, 0.9),
     draw: () => noise(3200, 1800, 0.07, 0.25, 1.5),
-    attack: () => {
-      noise(350, 2600, 0.22, 0.45, 0.8);
-      tone(140, 90, 0.18, 'triangle', 0.25, 0.05);
-    },
+    attack: () => noise(300, 1500, 0.2, 0.28, 0.8),
+    laser: () => { for (let i = 0; i < 3; i++) { tone(1900 - i * 160, 240, 0.13, 'sawtooth', 0.16, i * 0.065); noise(4200, 900, 0.06, 0.16, 1.4, i * 0.065); } },
+    blade: () => { noise(700, 5200, 0.13, 0.42, 1.1); noise(5200, 2400, 0.1, 0.22, 3, 0.07); tone(120, 60, 0.2, 'sine', 0.5, 0.09); },
+    slam: () => { tone(130, 46, 0.2, 'sine', 0.75); noise(420, 120, 0.14, 0.42, 0.7); noise(2600, 1200, 0.03, 0.2, 1); },
+    cast: () => { noise(600, 4200, 0.34, 0.2, 1.6); [523, 784, 1175].forEach((f, i) => tone(f, f * 1.01, 0.4, 'sine', 0.13, 0.05 + i * 0.05)); },
+    big: () => { tone(90, 28, 0.6, 'sine', 0.95); noise(900, 70, 0.5, 0.6, 0.6); noise(3800, 500, 0.12, 0.3, 0.8); },
     hit: () => {
       tone(190, 70, 0.13, 'sine', 0.55);
       noise(1200, 400, 0.05, 0.3, 1);
@@ -86,8 +96,9 @@
       noise(600, 150, 0.12, 0.3, 0.8);
     },
     defeat: () => {
-      tone(320, 160, 0.16, 'triangle', 0.3);
-      tone(220, 110, 0.22, 'triangle', 0.25, 0.09);
+      tone(150, 34, 0.42, 'sine', 0.7);
+      noise(2200, 90, 0.42, 0.5, 0.6);
+      for (let i = 0; i < 4; i++) noise(5200 - i * 700, 2600, 0.05, 0.16, 6, 0.08 + i * 0.055);
     },
     heal: () => tone(520, 880, 0.2, 'sine', 0.25),
     shield: () => {

@@ -439,7 +439,7 @@
         if (!f || !f._zc || f.closest('#zoom')) return;
         press = setTimeout(() => {
           zoom.shownByPress = true;
-          zoom.sticky = !!f.closest('.rcard, .dlist');
+          zoom.sticky = true; // 長按放開後大圖留著慢慢看，再點一下收起（對戰中也一樣）
           clearTimeout(peekTimer);
           hidePeek();
           showZoom(f, 0, 0, true);
@@ -585,6 +585,7 @@
     chooseAction(g, p, acts) {
       return new Promise((resolve) => {
         S.pending = { type: 'action', acts, resolve };
+        S.turnAt = Date.now();
         renderBoard();
       });
     },
@@ -870,6 +871,7 @@
     hidePeek();
     const g = new SWU.Game(old.decks, old.io, { ...old.opts, seed: old.seed, uid0: old.uid0, replay: old.rec.slice(0, u.to) });
     if (old.quiz) (g.quiz = old.quiz), (g._logged = true);
+    if (old.practice) (g.practice = old.practice), (g._logged = g._counted = true);
     attachGame(g);
     toast(t('undo') + ' ✓');
   }
@@ -960,7 +962,7 @@
   };
   SWU.GameLog = GameLog;
   function recordGame(g, unfinished) {
-    if (g.quiz) return;
+    if (g.quiz || g.practice) return;
     // 對手資料庫：記住玩家這局出過的牌和打法（兩版都記，只存在這台裝置）
     if (!g.replaying && (g.G.winner != null || g.G.round >= 2)) try {
       SWU.OppDB && SWU.OppDB.learn(g, 0);
@@ -1274,6 +1276,7 @@
         if (ev.u) setAnim({ kind: 'play', p: ev.u.ctrl, u: ev.u.uid });
       } else if (ev.type === 'cast') {
         if (ev.p === 1 && ev.card && ev.card.t !== 'Unit') showCastPop(ev);
+        else if (ev.p === 0 && ev.card && ev.card.t !== 'Unit' && SWU.Skin && SWU.Skin.cast) SWU.Skin.cast(ev, cardFace(ev.card, 'card', { small: true }));
       } else if (ev.type === 'log') {
         renderLog();
         renderFeed();
@@ -1307,6 +1310,71 @@
     });
     render();
     g.run();
+  }
+
+  // ---------- 打完復盤（review.js 算，這裡只負責畫面） ----------
+  function reviewBtn(g) {
+    if (!SWU.Review || !g || g.quiz || g.practice || SWU.Review.steps(g, 0).length < 2) return null;
+    return h('button', { onclick: () => openReview(g) }, SWU.lang === 'en' ? 'Review my plays' : '復盤：哪一步可以更好');
+  }
+  // 從某一步重新打：開一局練習（不記入戰績），打完或中途都能回到原本那局
+  function playFrom(g, i) {
+    closeModal();
+    hidePeek();
+    const n = new SWU.Game(g.decks, g.io, { ...g.opts, seed: g.seed, uid0: g.uid0, replay: g.rec.slice(0, i) });
+    n.practice = g.practice || g;
+    n._logged = n._counted = true;
+    attachGame(n);
+    toast(SWU.lang === 'en' ? 'Practice from this step (not recorded)' : '從這一步重新打（練習，不記戰績）');
+  }
+  function backToOrig() {
+    const o = S.game && S.game.practice;
+    if (!o) return;
+    S.game.listeners.clear();
+    S.pending = null;
+    S.game = o;
+    render();
+  }
+  function openReview(g) {
+    const en = SWU.lang === 'en', m = $('#modal');
+    m.hidden = false;
+    m.innerHTML = '';
+    const body = h('div', { style: 'display:grid;gap:12px' });
+    let off = false;
+    const close = () => { off = true; closeModal(); };
+    const box = h('div', { class: 'dialog rv' }, h('div', { class: 'rv-top' }, h('h3', {}, en ? 'Game review' : '復盤'), h('button', { class: 'ghost small', onclick: close }, en ? 'Close' : '關閉')), body);
+    m.append(box);
+    const pct = (x) => Math.round(x * 100) + '%';
+    const chart = (r) => {
+      const W = innerWidth < 600 ? 340 : 640, H = 170, L = 46, B = 22, n = r.steps.length;
+      if (n < 2) return null;
+      const X = (k) => L + (k * (W - L - 10)) / (n - 1), Y = (v) => 10 + (1 - v) * (H - B - 10);
+      const NS = 'http://www.w3.org/2000/svg', el = (t, a, tx) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (tx != null) e.textContent = tx; return e; };
+      const s = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': en ? 'Your estimated win chance after each play' : '每一步之後你的估計勝率' });
+      for (const v of [0, 0.5, 1]) s.append(el('line', { x1: L, x2: W - 10, y1: Y(v), y2: Y(v), stroke: 'currentColor', 'stroke-opacity': v === 0.5 ? 0.35 : 0.15 }), el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', fill: 'currentColor', 'fill-opacity': 0.7, 'font-size': 12 }, v * 100 + '%'));
+      let last = 0, lx = -99;
+      r.steps.forEach((q, k) => { if (q.round !== last) { last = q.round; s.append(el('line', { x1: X(k), x2: X(k), y1: 10, y2: H - B, stroke: 'currentColor', 'stroke-opacity': 0.12 })); if (X(k) - lx > (X(k) > W - 60 ? 110 : 62)) { lx = X(k); s.append(el('text', { x: Math.min(X(k) + 3, W - 10), y: H - 6, 'text-anchor': X(k) > W - 60 ? 'end' : 'start', fill: 'currentColor', 'fill-opacity': 0.7, 'font-size': 12 }, (en ? 'R' : '第') + q.round + (en ? '' : '回合'))); } } });
+      s.append(el('polyline', { points: r.steps.map((q, k) => X(k) + ',' + Y(q.win)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+      r.steps.forEach((q, k) => { if (r.bad.slice(0, 5).includes(q)) s.append(el('circle', { cx: X(k), cy: Y(q.win), r: 6, fill: 'var(--bad,#d8483c)', stroke: '#fff', 'stroke-width': 1.5 })); });
+      return h('div', {}, h('b', {}, en ? 'Win chance over the game' : '勝率走勢'), s);
+    };
+    const show = (r) => {
+      body.innerHTML = '';
+      const bad = r.bad.slice(0, 5), c = chart(r);
+      if (c) body.append(c);
+      body.append(h('b', {}, bad.length ? (en ? `${bad.length} play(s) that cost you the most` : `最可惜的 ${bad.length} 步`) : g.G.winner !== 0 && r.steps.length && r.steps[0].win < 0.25 ? (en ? 'You were behind from the start, and no single play would have changed that much. Try another matchup.' : '這局一開始就很難贏，沒有哪一步能明顯救回來，多半是牌運或牌組對戰的關係。') : en ? 'No clear mistakes found. Well played!' : '沒有找到明顯的失誤，打得很好！'));
+      for (const q of bad)
+        body.append(h('div', { class: 'rv-item' },
+          h('div', { class: 'rv-top' }, h('span', {}, en ? `Round ${q.round} · bases: you ${q.bases[0]}, AI ${q.bases[1]}` : `第 ${q.round} 回合・基地血量：你 ${q.bases[0]}、對方 ${q.bases[1]}`), h('button', { class: 'small', onclick: () => ((off = true), playFrom(g, q.i)) }, en ? 'Replay from here' : '從這一步重打')),
+          h('div', { class: 'rv-two' }, h('div', {}, h('small', {}, en ? 'You played' : '你的打法'), h('b', {}, q.text), h('span', {}, (en ? 'Win chance ' : '勝率約 ') + pct(q.win))), h('div', { class: 'good' }, h('small', {}, en ? 'The AI would' : '電腦會這樣打'), h('b', {}, q.better.text), h('span', {}, (en ? 'Win chance ' : '勝率約 ') + pct(q.better.win))))));
+      body.append(h('small', { class: 'muted' }, en ? 'Estimates: the AI plays the rest of the game out many times from that moment, knowing both hands and decks. You could not see those cards, so treat this as hindsight.' : '勝率是估計：電腦從那一刻把整局快速打完很多次算出來的，而且它看得到雙方的手牌和牌庫。你當時看不到，所以當成事後檢討參考就好。'));
+    };
+    if (g._review) return show(g._review);
+    const lab = h('span', {}, ''), fill = h('i', { style: 'width:0' });
+    body.append(lab, h('div', { class: 'bar' }, fill), h('small', { class: 'muted' }, en ? 'About a minute, longer on phones. Closing this window stops it.' : '大約一分鐘，手機會久一點。關掉這個視窗就會停。'));
+    SWU.Review.run(g, { p: 0, stop: () => off || !box.isConnected || S.game !== g, tick: (n, all) => { lab.textContent = en ? `Checking play ${Math.min(n + 1, all)} of ${all}…` : `正在看你的第 ${Math.min(n + 1, all)} 步，共 ${all} 步…`; fill.style.width = (n / all) * 100 + '%'; } })
+      .then((r) => { if (r.done) g._review = r; if (!off && box.isConnected) show(r); })
+      .catch((e) => { console.error(e); if (box.isConnected) body.replaceChildren(h('span', {}, en ? 'The review could not finish. Please close and try again.' : '復盤沒有算完，請關掉再按一次。')); });
   }
 
   // ---------- 渲染：外框 ----------
@@ -2528,6 +2596,8 @@
   function promptBar0() {
     const pd = S.pending;
     const g = S.game;
+    if (g.G.winner != null && g.practice)
+      return h('div', { class: 'promptbar over' }, h('b', {}, g.G.winner === 0 ? t('gameOverWin') : t('gameOverLose')), h('button', { class: 'primary', onclick: backToOrig }, SWU.lang === 'en' ? 'Back to the original game' : '回到原本那局'));
     if (g.G.winner != null) {
       const M = S.match;
       if (M) {
@@ -2538,6 +2608,7 @@
           h('b', {}, g.G.winner === 0 ? t('gameOverWin') : t('gameOverLose')),
           h('span', { class: 'matchscore' }, t('matchScore', M.game, M.wins[0], M.wins[1], SWU.playerName())),
           done ? h('b', {}, M.wins[0] >= 2 ? t('matchWin') : t('matchLose')) : null,
+          reviewBtn(g),
           done
             ? h('button', { class: 'primary', onclick: () => ((S.game = null), (S.match = null), render()) }, t('again'))
             : h('button', { class: 'primary', onclick: openSideModal }, t('nextGame', M.game + 1))
@@ -2547,6 +2618,7 @@
         'div',
         { class: 'promptbar over' },
         h('b', {}, g.G.winner === 0 ? t('gameOverWin') : t('gameOverLose')),
+        reviewBtn(g),
         h('button', { class: 'primary', onclick: () => ((S.game = null), render()) }, t('again'))
       );
     }
@@ -2577,8 +2649,8 @@
           mb('play', t('amPlay'), plays.length, plays.length, toggle('play')),
           mb('attack', t('amAttack'), attacks.length, attacks.length, toggle('attack')),
           mb('ability', t('amAbility'), abil.length, abil.length, () => (abil.length === 1 ? settle(abil[0]) : openMenu(abil))),
-          init ? h('button', { class: 'ambtn inittok take', title: t('initTokenTake'), onclick: () => askInitiative(init) }, h('span', { class: 'coin' }, '★'), t('initToken')) : mb('init', t('initToken'), 0, false, null),
-          pass ? h('button', { class: 'ambtn passbtn', onclick: () => { if (confirmPass(g, plays, attacks)) settle(pass); } }, t('passBig')) : mb('pass', t('passBig'), 0, false, null),
+          init ? h('button', { class: 'ambtn inittok take', title: t('initTokenTake'), onclick: () => fresh() || askInitiative(init) }, h('span', { class: 'coin' }, '★'), t('initToken')) : mb('init', t('initToken'), 0, false, null),
+          pass ? h('button', { class: 'ambtn passbtn', onclick: () => { if (!fresh() && confirmPass(g, plays, attacks)) settle(pass); } }, t('passBig')) : mb('pass', t('passBig'), 0, false, null),
           mb('undo', '↶ ' + t('undo'), 0, !!u, doUndo, 'undobtn'),
           h('button', { class: 'ambtn ghost', onclick: () => openManualModal(true) }, t('manualTools')),
           h('button', { class: 'ambtn ghost concede', title: SWU.lang === 'en' ? 'Concede this game' : '投降：這局算你輸', onclick: () => { const g = S.game; if (!g || g.G.winner != null) return; if (!confirm(SWU.lang === 'en' ? 'Concede this game? It counts as a loss.' : '確定要投降嗎？這局會算你輸。')) return; g.concede(0); settle(null); } }, SWU.lang === 'en' ? '🏳 Concede' : '🏳 投降')
@@ -2757,6 +2829,8 @@
     return zh ? '這張牌現在不能打出（條件不符）' : "This card can't be played right now";
   }
   // 還有能用的牌／攻擊卻按 Pass：先確認（三妹清單 5A-5）
+  // 手機誤按防護：剛輪到你的 0.5 秒內，Pass 和搶先攻不會被按到（按鈕剛好出現在手指下面時）
+  const fresh = () => isTouch() && Date.now() - (S.turnAt || 0) < 500;
   function confirmPass(g, plays, attacks) {
     const zh = SWU.lang !== 'en';
     const ready = g.readyResources(0);
@@ -3874,6 +3948,12 @@
               h('div', { class: 'skins' }, ...SWU.Skin.list.map(([k, a, b]) => h('button', { class: 'skinopt' + (SWU.Skin.get() === k ? ' on' : ''), 'aria-pressed': SWU.Skin.get() === k ? 'true' : 'false', onclick: () => (SWU.Skin.set(k), render()) }, h('i', { style: k === 'classic' ? null : 'background-image:url(img/skin_' + k + '.webp)' }), h('span', {}, zh ? a : b))))
             )
           : null,
+        h(
+          'div',
+          { class: 'field' },
+          h('label', {}, SWU.lang === 'en' ? 'Phone: larger buttons and hand cards' : '手機：按鈕和手牌放大'),
+          h('div', { class: 'row' }, ...[[true, SWU.lang === 'en' ? 'Large (default)' : '放大（預設）'], [false, SWU.lang === 'en' ? 'Normal' : '一般']].map(([v, l]) => h('button', { class: (st.big !== false) === v ? 'on' : '', onclick: () => ((st.big = v), save(), SWU.Skin.apply(), render()) }, l)))
+        ),
         h(
           'div',
           { class: 'field' },

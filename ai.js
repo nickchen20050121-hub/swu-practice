@@ -441,6 +441,16 @@
     if (/exhaust/i.test(tx) && !/damage|defeat (a|an|up to|each|all) (enemy|non-leader|unit)|draw|create|token|heal|ready|attack|return|capture|resources|next|exhausted unit/i.test(tx.replace(/Defeat any number of friendly units\.?/i, '')) && !O.some((u) => !u.exhausted)) return true;
     return false;
   };
+  // 推演重放時，座位的「形狀」要和真正的對局一樣（真人才會被問的問題、分配傷害都會多記一筆），不然後面全部對不上。
+  // 2026-12-30 修：以前只有 H.search 有照做，整局推演（mcEval）、效果目標推演、找最優解都沒有，真人對 Lv8 時會推演到錯的局面
+  H.simIO = function (g, q, io) {
+    const o = (!H.noMirror && g.io && g.io[q]) || {};
+    io.isHuman = !!o.isHuman;
+    Object.defineProperty(io, 'autoSingle', { get: () => !!o.autoSingle });
+    if (o.distribute && !io.distribute) io.distribute = async (g2, qq, req) => g2.autoDistribute(qq, req);
+    if (o.showCards && !io.showCards) io.showCards = async () => {};
+    return io;
+  };
   H.search = async function (g, p, acts, opt = {}) {
     if (!SWU.engineRT || !g.rec || g.replaying) return null;
     H._opp = { q: 1 - p, baseW: opt.oppBaseW || H.oppBaseW(g, 1 - p) };
@@ -613,7 +623,7 @@
         distribute: undefined,
         resolveManual: async () => {},
       });
-      const g2 = new SWU.Game(g.decks, [mk(), mk()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: 'a', v: JSON.parse(JSON.stringify(c.a)) }] });
+      const g2 = new SWU.Game(g.decks, [H.simIO(g, 0, mk()), H.simIO(g, 1, mk())], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: 'a', v: JSON.parse(JSON.stringify(c.a)) }] });
       const ce = console.error;
       console.error = () => {};
       try { await g2.run(); } catch (e) { if (e !== STOP) throw e; } finally { console.error = ce; }
@@ -788,7 +798,7 @@
         },
         distribute: undefined, resolveManual: async () => {},
       });
-      const g2 = new SWU.Game(g.decks, [io(), io()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: o.kind || 'c', v: o.kind === 'a' ? JSON.parse(JSON.stringify(v.a)) : v }] });
+      const g2 = new SWU.Game(g.decks, [H.simIO(g, 0, io()), H.simIO(g, 1, io())], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: o.kind || 'c', v: o.kind === 'a' ? JSON.parse(JSON.stringify(v.a)) : v }] });
       const ce = console.error; console.error = () => {};
       try { await g2.run(); } catch (e) {} finally { console.error = ce; }
       const hp = (q) => Math.max(0, (g2.P(q).base.card.h || 30) - g2.P(q).base.damage);
@@ -888,7 +898,7 @@
         distribute: undefined,
         resolveManual: async () => {},
       });
-      const g2 = new SWU.Game(g.decks, [mk(), mk()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: 'c', v }] });
+      const g2 = new SWU.Game(g.decks, [H.simIO(g, 0, mk()), H.simIO(g, 1, mk())], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: 'c', v }] });
       const ce = console.error;
       console.error = () => {};
       try { await g2.run(); } catch (e) { if (e !== STOP) {} } finally { console.error = ce; }

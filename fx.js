@@ -23,6 +23,7 @@
       const k = Skin.get(), r = document.documentElement;
       if (k === 'classic') delete r.dataset.skin;
       else r.dataset.skin = k;
+      r.toggleAttribute('data-big', SWU.AI.settings.big !== false);
       const tc = document.querySelector('meta[name="theme-color"]');
       if (tc && k !== 'classic') tc.content = { bridge: '#050914', table: '#141618', battle: '#120d0b' }[k];
       embers(k === 'battle');
@@ -106,6 +107,57 @@
         b.animate([{ transform: 'none' }, { transform: `translateX(${-d}px)` }, { transform: `translateX(${d}px)` }, { transform: `translateX(${-d * 0.6}px)` }, { transform: `translateX(${d * 0.4}px)` }, { transform: 'none' }], { duration: 300 });
       }
     },
+    // 出牌：從手牌（對手從上方）飛過來，砸在定位上
+    fly(face, r, mine, uid) {
+      const sy = mine ? innerHeight - r.h * 0.4 : -r.h * 0.6, sx = innerWidth / 2;
+      const e = put('fx-fly', r.x - r.w / 2, r.y - r.h / 2, [
+        { transform: `translate(${(sx - r.x) * 0.7}px,${sy - r.y}px) rotate(${mine ? -7 : 7}deg) scale(1.1)`, opacity: 0 },
+        { transform: `translate(${(sx - r.x) * 0.3}px,${(sy - r.y) * 0.32}px) rotate(${mine ? -3 : 3}deg) scale(1.5)`, opacity: 1, offset: 0.42, easing: 'cubic-bezier(.5,0,1,.55)' },
+        { transform: 'none', opacity: 1, offset: 0.78 },
+        { transform: 'scale(1.05,.96)', opacity: 1, offset: 0.86 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 460 });
+      e.style.width = r.w + 'px';
+      e.style.setProperty('--cw', r.w + 'px');
+      e.append(face.cloneNode(true));
+      land.set(uid, Date.now() + 440);
+      FX.dust(r.x, r.y + r.h * 0.42, r.w, 355);
+      setTimeout(() => SWU.sfx && SWU.sfx('slam'), 350);
+    },
+    dust(x, y, w, delay = 0) {
+      put('fx-wave', x, y, [{ transform: 'scale(.3,.12)', opacity: 0.9 }, { transform: 'scale(1.5,.5)', opacity: 0 }], { duration: 420, easing: OUT, delay }).style.setProperty('--w', w * 1.5 + 'px');
+      const k = innerWidth < 700 ? 5 : 9;
+      for (let i = 0; i < k; i++) {
+        const s = i % 2 ? 1 : -1, d = w * (0.35 + (i % 4) * 0.16);
+        put('fx-dust', x + s * w * 0.3, y, [{ transform: 'scale(.4)', opacity: 0.75 }, { transform: `translate(${s * d}px,${-6 - (i % 3) * 9}px) scale(1.5)`, opacity: 0 }], { duration: 460 + (i % 3) * 90, easing: OUT, delay });
+      }
+    },
+    slash(x, y, w, delay = 0, flip) {
+      put('fx-slash', x, y, [
+        { transform: `rotate(${flip ? 142 : 38}deg) scale(.15,1)`, opacity: 0 },
+        { transform: `rotate(${flip ? 142 : 38}deg) scale(1,1)`, opacity: 1, offset: 0.35 },
+        { transform: `rotate(${flip ? 142 : 38}deg) scale(1.15,.15)`, opacity: 0 },
+      ], { duration: 300, easing: OUT, delay }).style.setProperty('--w', w * 2 + 'px');
+    },
+    flash(delay = 0) {
+      put('fx-flash', null, null, [{ opacity: 0 }, { opacity: 0.34, offset: 0.15 }, { opacity: 0 }], { duration: 320, delay });
+    },
+    // 擊敗：牌碎成六片往外飛
+    shatter(face, r) {
+      const C = [50, 46], E = [[0, 0], [58, 0], [100, 0], [100, 62], [100, 100], [38, 100], [0, 100], [0, 40]];
+      for (let i = 0; i < E.length; i++) {
+        const a = E[i], b = E[(i + 1) % E.length], mx = (a[0] + b[0] + C[0]) / 3 - 50, my = (a[1] + b[1] + C[1]) / 3 - 50;
+        const e = put('fx-shard', r.x - r.w / 2, r.y - r.h / 2, [
+          { transform: 'none', filter: 'brightness(1)', opacity: 1 },
+          { transform: `translate(${mx * 0.08}px,${my * 0.08}px)`, filter: 'brightness(2.4) saturate(.3)', opacity: 1, offset: 0.22, easing: OUT },
+          { transform: `translate(${mx * 2.1}px,${my * 1.7 + 46}px) rotate(${(i % 2 ? 1 : -1) * (24 + i * 7)}deg) scale(.72)`, filter: 'brightness(.45) saturate(0)', opacity: 0 },
+        ], { duration: 720 });
+        e.style.width = r.w + 'px';
+        e.style.setProperty('--cw', r.w + 'px');
+        e.style.clipPath = `polygon(${a[0]}% ${a[1]}%,${b[0]}% ${b[1]}%,${C[0]}% ${C[1]}%)`;
+        e.append(face.cloneNode(true));
+      }
+    },
     ghost(html, r) {
       const e = put('fx-ghost', r.x - r.w / 2, r.y - r.h / 2, [
         { transform: 'none', filter: 'none', opacity: 1 },
@@ -129,12 +181,13 @@
 
   /* 每次牌桌重畫前後各拍一張「快照」，比出誰受傷、誰倒下、誰進場 */
   let prev = null, boltAt = 0;
+  const land = new Map(); // 還在飛的單位：落地前先不顯示原位的牌
   function state(g) {
     const m = new Map();
     for (const p of [0, 1]) {
       const P = g.P(p);
       m.set('b' + p, { d: P.base.damage, base: p });
-      for (const u of P.units) m.set('u' + u.uid, { d: u.damage, unit: 1 });
+      for (const u of P.units) m.set('u' + u.uid, { d: u.damage, unit: 1, p });
     }
     return m;
   }
@@ -148,6 +201,7 @@
     }
   };
   Skin.after = function (g) {
+    Skin.danger(g);
     if (!g) return void (prev = null);
     const m = state(g), old = prev && prev.g === g ? prev : null;
     prev = { g, m, round: g.G.round };
@@ -157,7 +211,10 @@
       const o = old.m.get(k);
       if (!o) {
         const r = rectOf(k);
-        if (r) FX.ring(r.x, r.y);
+        if (!r) continue;
+        const face = r.el.querySelector('.face');
+        if (v.unit && face && Skin.get() !== 'classic') FX.fly(face, r, v.p === 0, k);
+        else FX.ring(r.x, r.y);
         continue;
       }
       const n = v.d - o.d;
@@ -168,11 +225,17 @@
       if (n > 0) {
         FX.burst(r.x, r.y, n, wait);
         if (v.base != null) FX.baseHit(v.base, n);
+        if (n >= 6 && Skin.get() !== 'classic') (FX.flash(wait), setTimeout(() => SWU.sfx && SWU.sfx('big'), wait));
       }
+    }
+    for (const [k, t] of land) {
+      const left = t - Date.now(), r = left > 20 && rectOf(k), f = r && r.el.querySelector('.face');
+      if (f) f.animate([{ opacity: 0 }, { opacity: 0, offset: 0.98 }, { opacity: 1 }], { duration: left });
+      else if (left <= 20) land.delete(k);
     }
     for (const [k, o] of old.m)
       if (o.unit && !m.has(k) && o.r) {
-        if (o.el) FX.ghost(o.el, o.r);
+        if (o.el) Skin.get() === 'classic' ? FX.ghost(o.el, o.r) : FX.shatter(o.el, o.r);
         FX.burst(o.r.x, o.r.y, 5);
       }
     if (g.G.round !== old.round && g.G.winner == null) FX.turn(SWU.lang === 'en' ? 'ROUND ' + g.G.round : '第 ' + g.G.round + ' 回合');
@@ -181,7 +244,10 @@
     if (!on()) return;
     const a = rectOf('u' + atk.attacker.uid), b = atk.defender ? rectOf('u' + atk.defender.uid) : rectOf('b' + (1 - atk.p));
     if (!a || !b) return;
-    FX.bolt(a, b, atk.p === 0);
+    // 太空單位（或太空艦橋風格）用雷射；地面單位近身砍過去
+    const u = atk.attacker, space = u.arena === 'Space' || u.arena === 'space', k = Skin.get();
+    if (space || k === 'bridge' || k === 'classic') (FX.bolt(a, b, atk.p === 0), SWU.sfx && SWU.sfx('laser'));
+    else (FX.slash(b.x, b.y, b.w, 250, atk.p === 1), setTimeout(() => SWU.sfx && SWU.sfx('blade'), 200));
     boltAt = Date.now() + 260;
     // 攻擊的牌先往後蓄力，再衝向目標。畫在特效層，不影響牌桌
     const face = a.el.querySelector('.face');
@@ -197,6 +263,26 @@
     e.style.width = a.w + 'px';
     e.style.setProperty('--cw', a.w + 'px');
     e.append(face.cloneNode(true));
+  };
+  // 打出事件／升級：你的牌也在中央亮一下（對手的本來就有）
+  Skin.cast = function (ev, faceEl) {
+    if (!on() || Skin.get() === 'classic') return;
+    const w = Math.min(190, innerWidth * 0.34);
+    const e = put('fx-cast', innerWidth / 2 - w / 2, innerHeight * 0.3, [
+      { transform: `translateY(${innerHeight * 0.4}px) scale(.5)`, opacity: 0 },
+      { transform: 'none', opacity: 1, offset: 0.28 },
+      { transform: 'scale(1.03)', opacity: 1, offset: 0.68 },
+      { transform: 'scale(1.35)', filter: 'brightness(2.4)', opacity: 0 },
+    ], { duration: 860, easing: OUT });
+    e.style.width = w + 'px';
+    e.style.setProperty('--cw', w + 'px');
+    e.append(faceEl);
+    SWU.sfx && SWU.sfx('cast');
+  };
+  // 你的基地快沒血：畫面邊緣慢慢呼吸紅光
+  Skin.danger = function (g) {
+    const hp = g && g.G.winner == null && !g.replaying ? (g.P(0).base.card.h || 30) - g.P(0).base.damage : 99;
+    document.body.classList.toggle('lowhp', hp <= 8 && hp > 0 && Skin.get() !== 'classic' && on());
   };
   // 分出勝負：大字＋雙方基地剩餘血量。不擋滑鼠，2.6 秒後自己消失
   Skin.finale = function (g, win) {
