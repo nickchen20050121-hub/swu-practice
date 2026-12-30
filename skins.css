@@ -20,6 +20,14 @@
   --btn:linear-gradient(180deg,rgba(84,58,46,.92),rgba(40,28,23,.95));--btn-b:rgba(255,150,96,.3);
   --pri:linear-gradient(180deg,#ff8f55,#cc4716);--pri-b:#ffbd98;--pri-s:0 0 16px rgba(255,107,43,.35),inset 0 1px 0 rgba(255,225,200,.5)}
 
+/* 場地：蓋掉風格的底圖 */
+:root[data-scene="ice"]{--art:url(img/scene_ice.webp)}
+:root[data-scene="desert"]{--art:url(img/scene_desert.webp)}
+:root[data-scene="forest"]{--art:url(img/scene_forest.webp)}
+:root[data-scene="city"]{--art:url(img/scene_city.webp)}
+.skins.scn{grid-template-columns:repeat(6,minmax(0,1fr))}.scnl{display:block;margin-top:14px}
+@media (max-width:900px){.skins.scn{grid-template-columns:repeat(3,minmax(0,1fr))}.skins.scn .skinopt i{height:56px}}
+.skinopt i.mix{background:url(img/scene_ice.webp) 0 0/50% 100% no-repeat,url(img/scene_desert.webp) 100% 0/50% 100% no-repeat}
 /* 底圖放在固定的一層，不跟著捲動重畫；手機也順 */
 [data-skin] body{background:transparent}
 [data-skin] body::after{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.42)),var(--art) center/cover no-repeat,var(--bg);pointer-events:none}

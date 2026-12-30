@@ -8,8 +8,33 @@
     ['table', '高級實體牌桌', 'Tournament table'],
     ['battle', '電影感戰場', 'Battlefield'],
   ];
+  // 場地：只換背景圖，不改規則。auto＝跟著畫面風格
+  const SCENES = [
+    ['auto', '跟著風格', 'Match look'],
+    ['ice', '冰原', 'Ice field'],
+    ['desert', '沙漠峽谷', 'Desert canyon'],
+    ['forest', '巨木森林', 'Giant forest'],
+    ['city', '不夜城', 'Night city'],
+    ['random', '每局隨機', 'Random each game'],
+  ];
+  let rolled = null;
   const Skin = (SWU.Skin = {
     list: SKINS,
+    scenes: SCENES,
+    scene() {
+      const k = SWU.AI.settings.scene;
+      return SCENES.some((x) => x[0] === k) ? k : 'auto';
+    },
+    setScene(k) {
+      SWU.AI.settings.scene = k;
+      SWU.AI.save();
+      Skin.apply();
+    },
+    rollScene() {
+      const l = SCENES.map((x) => x[0]).filter((k) => k !== 'auto' && k !== 'random' && k !== rolled);
+      rolled = l[Math.floor(Math.random() * l.length)];
+      if (Skin.scene() === 'random') Skin.apply();
+    },
     get() {
       const k = SWU.AI.settings.skin;
       return SKINS.some((x) => x[0] === k) ? k : 'bridge';
@@ -23,6 +48,10 @@
       const k = Skin.get(), r = document.documentElement;
       if (k === 'classic') delete r.dataset.skin;
       else r.dataset.skin = k;
+      let sc = Skin.scene();
+      if (sc === 'random') sc = rolled || 'ice';
+      if (sc === 'auto' || k === 'classic') delete r.dataset.scene;
+      else r.dataset.scene = sc;
       r.toggleAttribute('data-big', SWU.AI.settings.big !== false);
       const tc = document.querySelector('meta[name="theme-color"]');
       if (tc && k !== 'classic') tc.content = { bridge: '#050914', table: '#141618', battle: '#120d0b' }[k];

@@ -686,6 +686,7 @@
     });
   }
   async function startGame(next) {
+    SWU.Skin && SWU.Skin.rollScene();
     let mine, yuna;
     const gopts = { askInitiative: true, randomFirst: true, manualPass: 0 };
     if (next === true && S.match) {
@@ -4003,7 +4004,11 @@
               'div',
               { class: 'field' },
               h('label', {}, zh ? '畫面風格' : 'Look'),
-              h('div', { class: 'skins' }, ...SWU.Skin.list.map(([k, a, b]) => h('button', { class: 'skinopt' + (SWU.Skin.get() === k ? ' on' : ''), 'aria-pressed': SWU.Skin.get() === k ? 'true' : 'false', onclick: () => (SWU.Skin.set(k), render()) }, h('i', { style: k === 'classic' ? null : 'background-image:url(img/skin_' + k + '.webp)' }), h('span', {}, zh ? a : b))))
+              h('div', { class: 'skins' }, ...SWU.Skin.list.map(([k, a, b]) => h('button', { class: 'skinopt' + (SWU.Skin.get() === k ? ' on' : ''), 'aria-pressed': SWU.Skin.get() === k ? 'true' : 'false', onclick: () => (SWU.Skin.set(k), render()) }, h('i', { style: k === 'classic' ? null : 'background-image:url(img/skin_' + k + '.webp)' }), h('span', {}, zh ? a : b)))),
+              SWU.Skin.get() === 'classic' ? null : h('label', { class: 'scnl' }, zh ? '場地' : 'Battleground'),
+              SWU.Skin.get() === 'classic'
+                ? null
+                : h('div', { class: 'skins scn' }, ...SWU.Skin.scenes.map(([k, a, b]) => h('button', { class: 'skinopt' + (SWU.Skin.scene() === k ? ' on' : ''), 'aria-pressed': SWU.Skin.scene() === k ? 'true' : 'false', onclick: () => (SWU.Skin.setScene(k), render()) }, h('i', { class: k === 'random' ? 'mix' : null, style: k === 'random' ? null : 'background-image:url(img/' + (k === 'auto' ? 'skin_' + SWU.Skin.get() : 'scene_' + k) + '.webp)' }), h('span', {}, zh ? a : b))))
             )
           : null,
         h(
