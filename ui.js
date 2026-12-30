@@ -1318,6 +1318,7 @@
     g.pauseFor = (kind, p) => (p === 1 && animOn() ? new Promise((r) => setTimeout(r, kind === 'attack' ? 750 : 600)) : null);
     S.pending = null;
     g.on((ev) => {
+      if (ev.type === 'update' || ev.type === 'gameover') trackHp(g);
       if (g.replaying && ev.type !== 'gameover') return;
       if (ev.type === 'update' || ev.type === 'gameover') Live.save(g);
       if (ev.type === 'replay-done') {
@@ -1348,6 +1349,7 @@
         } catch (e) {}
         renderBoard();
       } else if (ev.type === 'gameover') {
+        goalAdd(g, g.G.winner === 0);
         S.pending = null;
         renderBoard();
         recordGame(g);
@@ -1369,6 +1371,38 @@
     });
     render();
     g.run();
+  }
+
+  // ---------- 打完馬上看到：哪一回合最關鍵、下一個小目標（紀錄只存在這個瀏覽器） ----------
+  function trackHp(g) { // 每回合結束時雙方基地還剩多少
+    const H = (g._hp = g._hp || {});
+    H[g.G.round] = [0, 1].map((p) => { const b = g.P(p).base; return Math.max(0, (b.card.h || 30) - b.damage); });
+  }
+  const goalLoad = () => { try { return JSON.parse(localStorage.getItem('swu.goal') || '{}') || {}; } catch (e) { return {}; } };
+  function goalAdd(g, win) {
+    if (g._goal || g.quiz || g.practice || g.G.winner == null || (g.G.round < 2 && !win)) return;
+    g._goal = SWU.AI.levelNum();
+    const d = goalLoad(), l = d[g._goal] || [];
+    d[g._goal] = [...l, win ? 1 : 0].slice(-20);
+    try { localStorage.setItem('swu.goal', JSON.stringify(d)); } catch (e) {}
+  }
+  function endNote(g, plain) {
+    if (!g || g.quiz || g.practice) return null;
+    const en = SWU.lang === 'en', win = g.G.winner === 0, side = win ? 1 : 0, H = g._hp || {}, rs = Object.keys(H).map(Number).sort((a, b) => a - b);
+    let top = 0, at = 0, last = null;
+    for (const k of rs) { const v = H[k][side]; if (last == null) last = g.P(side).base.card.h || 30; if (last - v > top) (top = last - v), (at = k); last = v; }
+    const lines = [], left = rs.length ? H[rs[rs.length - 1]][1 - side] : null;
+    if (top) lines.push(win ? (en ? `Your biggest round was round ${at}: ${top} damage to their base.` : `最關鍵的是第 ${at} 回合：你打掉對方基地 ${top} 點。`) : en ? `Round ${at} hurt the most: your base lost ${top}.` : `最痛的是第 ${at} 回合：你的基地掉了 ${top} 點。`);
+    if (!win && left) lines.push(en ? `Their base had ${left} left.` : `對方基地還剩 ${left} 點。`);
+    const n = g._goal, l = n ? goalLoad()[n] || [] : [], l3 = l.slice(-3), w = l3.filter(Boolean).length;
+    let go = null;
+    if (n && !plain) {
+      if (n < 8 && w >= 2) { lines.push(en ? `${w} wins in your last ${l3.length} at Lv${n}. Ready for Lv${n + 1}?` : `Lv${n} 最近 ${l3.length} 局贏了 ${w} 局，可以挑戰 Lv${n + 1} 了。`); go = n + 1; }
+      else if (n > 1 && l3.length === 3 && !w) { lines.push(en ? `Three losses in a row at Lv${n}. Lv${n - 1} is good practice for this deck.` : `Lv${n} 連輸 3 局。先用 Lv${n - 1} 把這副牌練熟也可以。`); go = n - 1; }
+      else if (n < 8) { const m = 2 - l.slice(-2).filter(Boolean).length; lines.push(en ? `Goal: ${m} more win${m > 1 ? 's' : ''} at Lv${n}, then try Lv${n + 1}.` : `小目標：Lv${n} 再贏 ${m} 局，就去挑戰 Lv${n + 1}。`); }
+      else lines.push(en ? `Lv8 record: ${l.filter(Boolean).length} of your last ${l.length}.` : `Lv8 最近 ${l.length} 局贏了 ${l.filter(Boolean).length} 局。`);
+    }
+    return [h('div', { class: 'endnote' }, ...lines.map((x) => h('span', {}, x))), go ? h('button', { onclick: () => { SWU.AI.settings.level = go; SWU.AI.save(); S.game = null; render(); } }, en ? `Play Lv${go}` : `去打 Lv${go}`) : null];
   }
 
   // ---------- 打完復盤（review.js 算，這裡只負責畫面） ----------
@@ -2667,6 +2701,7 @@
           h('b', {}, g.G.winner === 0 ? t('gameOverWin') : t('gameOverLose')),
           h('span', { class: 'matchscore' }, t('matchScore', M.game, M.wins[0], M.wins[1], SWU.playerName())),
           done ? h('b', {}, M.wins[0] >= 2 ? t('matchWin') : t('matchLose')) : null,
+          ...(endNote(g, true) || []),
           reviewBtn(g),
           done
             ? h('button', { class: 'primary', onclick: () => ((S.game = null), (S.match = null), render()) }, t('again'))
@@ -2677,6 +2712,7 @@
         'div',
         { class: 'promptbar over' },
         h('b', {}, g.G.winner === 0 ? t('gameOverWin') : t('gameOverLose')),
+        ...(endNote(g) || []),
         reviewBtn(g),
         h('button', { class: 'primary', onclick: () => ((S.game = null), render()) }, t('again'))
       );
