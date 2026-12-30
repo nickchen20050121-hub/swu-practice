@@ -71,6 +71,7 @@ html[data-skin]{background:var(--bg)}
 [data-skin] .hp.hurt{background:linear-gradient(180deg,#f08a3c,#a94a0c)}
 [data-skin] .dmg{background:linear-gradient(180deg,#30343b,#0d0f12)!important;color:#ffb1a8!important}
 [data-skin] .basehp{background:linear-gradient(180deg,#2a303a,#0b0e13);color:#fff;border:1px solid var(--lane-b);border-radius:var(--rad);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 4px 10px rgba(0,0,0,.6)}
+[data-skin] .basehp{z-index:2}
 [data-skin] .basehp b{font-size:20px}
 [data-skin] .basehp.low{background:linear-gradient(180deg,#e2503f,#7c150c);animation:lowhp 1.8s ease-in-out infinite}
 @keyframes lowhp{50%{filter:brightness(1.3)}}
@@ -96,6 +97,25 @@ html[data-skin]{background:var(--bg)}
 [data-skin] .dtile.sel{box-shadow:0 0 0 2px var(--accent),0 10px 20px rgba(0,0,0,.5)}
 [data-skin] .intro{background:linear-gradient(180deg,rgba(3,5,10,.72),rgba(3,5,10,.9)),var(--art) center/cover}
 
+/* 領袖橫卡只露出插圖那一塊，字不會被切一半 */
+[data-skin] .mc-art img,[data-skin] .dart img{inset:auto;left:-8%;width:232%;height:auto;max-width:none;object-fit:fill}
+[data-skin] .mc-art img{top:-22%}
+[data-skin] .dart img{top:-35%}
+[data-skin] .mc-art::after,[data-skin] .dart:not(.neutral)::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.12),transparent 40% 62%,var(--panel2));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+[data-skin] .modecard .mc-art img{transition:transform .5s cubic-bezier(.16,1,.3,1)}
+[data-skin] .modecard:hover .mc-art img{transform:scale(1.05)}
+.dtile-l{display:none}
+[data-skin] .dtile-l{display:grid;gap:1px;padding:7px 9px 8px;text-align:left;min-width:0}
+[data-skin] .dtile-l b{font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-skin] .dtile-l small{font-size:12px;line-height:1.35;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-skin] .dtile-n:has(+ .dtile-l){display:none}
+
+/* 基地血條：綠→橘→紅，扣血會慢慢退 */
+.hpbar{display:none}
+[data-skin] .hpbar{display:block;position:absolute;left:4px;right:4px;bottom:4px;z-index:1;height:7px;border-radius:4px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.18);overflow:hidden}
+[data-skin] .hpbar::before{content:"";position:absolute;inset:0;transform:scaleX(var(--hp));transform-origin:0 50%;background:linear-gradient(180deg,#8ff0b8,#2f9e66)}
+[data-skin] .hpbar.low::before{background:linear-gradient(180deg,#ff9d8c,#c5301f)}
+
 /* 選風格的小圖 */
 .skins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media (max-width:640px){.skins{grid-template-columns:1fr 1fr}}
@@ -118,6 +138,18 @@ html[data-skin]{background:var(--bg)}
 .fx-vig{position:absolute;inset:0;box-shadow:inset 0 0 120px 30px rgba(220,38,30,.75)}
 .fx-turn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 70px;font:700 30px/1.2 var(--f-display);letter-spacing:.14em;color:#fff;background:linear-gradient(90deg,transparent,rgba(0,0,0,.82) 22% 78%,transparent);border-block:1px solid var(--accent);white-space:nowrap}
 .fx-ghost{position:absolute}
+.fx-lunge{position:absolute;filter:drop-shadow(0 18px 16px rgba(0,0,0,.6))}
+.fx-end{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,.35),rgba(0,0,0,.82) 70%)}
+.fx-end-ray{position:absolute;left:50%;top:48%;width:150vmax;height:150vmax;margin:-75vmax;border-radius:50%;background:repeating-conic-gradient(transparent 0 2deg,color-mix(in srgb,var(--accent) 20%,transparent) 5deg,transparent 8deg 15deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 46%);mask:radial-gradient(circle,#000 0,transparent 46%);animation:endray 40s linear infinite}
+.fx-end.lose .fx-end-ray{background:radial-gradient(circle,rgba(190,40,28,.4),transparent 44%);animation:none}
+@keyframes endray{to{transform:rotate(1turn)}}
+.fx-end-box{position:relative;display:grid;justify-items:center;gap:14px;padding:26px 12vw;border-block:1px solid var(--accent);background:linear-gradient(90deg,transparent,rgba(0,0,0,.7) 24% 76%,transparent)}
+.fx-end.lose .fx-end-box{border-color:var(--bad)}
+.fx-end-t{font:700 clamp(46px,9vw,104px)/1.05 var(--f-display);letter-spacing:.3em;margin-right:-.3em;color:var(--accent2);text-shadow:0 0 34px var(--glow),0 5px 0 rgba(0,0,0,.45)}
+.fx-end.lose .fx-end-t{color:#ff9c92;text-shadow:0 5px 0 rgba(0,0,0,.5)}
+.fx-end-s{display:flex;align-items:center;gap:16px;font:700 22px/1 var(--f-num);color:#fff}
+.fx-end-s i{width:7px;height:7px;transform:rotate(45deg);background:var(--accent)}
+.fx-end-s .me{color:var(--me)}.fx-end-s .them{color:var(--them)}
 .fx-ember{position:absolute;bottom:-10px;width:4px;height:4px;border-radius:50%;background:#ff9a55;opacity:0;animation:ember 9s linear infinite;will-change:transform,opacity}
 @keyframes ember{0%{transform:none;opacity:0}12%{opacity:.8}70%{opacity:.45}100%{transform:translate(60px,-92vh);opacity:0}}
 
@@ -214,3 +246,8 @@ html[data-skin]{background:var(--bg)}
   [data-skin] body.ingame .basehp b{font-size:14px}
   [data-skin] body.ingame .basehp small{font-size:8px}
 }
+
+/* 特效層已經有衝刺的牌，原位的牌先淡掉，不會看到兩張 */
+@media (prefers-reduced-motion:no-preference){[data-skin] .anim-lunge-up,[data-skin] .anim-lunge-down{animation:lungegap .62s linear both!important}}
+@keyframes lungegap{0%,88%{opacity:.18}100%{opacity:1}}
+@media (max-width:640px){[data-skin] .mc-art img{top:-46%}}

@@ -622,8 +622,8 @@
     };
     const seqY = async (c, script, peek) => { await breathe(); return seq(c, script, peek); };
     let best = null, bestS = -Infinity;
+    const scored = [];
     try {
-      const scored = [];
       for (const c of cands) {
         if (Date.now() - t0 > (opt.tA || (opt.samples > 1 ? 4000 : 2500))) break;
         let sc = 0;
@@ -718,7 +718,7 @@
     } finally {
       SWU.engineRT.set(rt);
     }
-    return { best: best && best.a, force: best && best.force, gain: bestS - base, base };
+    return { best: best && best.a, force: best && best.force, gain: bestS - base, base, scored };
   };
   // Lv8 自己分配傷害（Devastator、Ninth Sister 等）：在打得死的對手單位裡挑價值最高的組合（領袖加分），
   // 剩下的打基地；能直接打爆基地就全打基地。2026-11-28 A/B：379:362（640 組，z=1.55）
@@ -772,7 +772,7 @@
     const one = async (v, k) => {
       let seed = ((k + (o.k0 || 0)) * 7919 + g.rec.length * 104729 + 13) >>> 0;
       const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-      let n = 0;
+      let n = 0, force = v && v.force != null ? v : null;
       const io = () => ({
         chooseAction: async (g2, who, acts) => {
           if (n++ > 700) throw STOP;
@@ -782,10 +782,13 @@
           }
           return H.chooseAction(g2, who, acts);
         },
-        choose: async (g2, qq, r2) => H.choose(g2, qq, r2),
+        choose: async (g2, qq, r2) => {
+          if (force && r2.kind === 'target' && r2.ctx && r2.ctx.uid === force.a.uid && r2.options.some((x) => x.id === force.force)) { const t = force.force; force = null; return [t]; }
+          return H.choose(g2, qq, r2);
+        },
         distribute: undefined, resolveManual: async () => {},
       });
-      const g2 = new SWU.Game(g.decks, [io(), io()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: o.kind || 'c', v }] });
+      const g2 = new SWU.Game(g.decks, [io(), io()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: o.kind || 'c', v: o.kind === 'a' ? JSON.parse(JSON.stringify(v.a)) : v }] });
       const ce = console.error; console.error = () => {};
       try { await g2.run(); } catch (e) {} finally { console.error = ce; }
       const hp = (q) => Math.max(0, (g2.P(q).base.card.h || 30) - g2.P(q).base.damage);
@@ -830,6 +833,33 @@
     });
     H._mcN = (H._mcN || 0) + 1; if (best !== base) H._mcD = (H._mcD || 0) + 1;
     return best;
+  };
+  // 攻擊時用整局推演決定打誰（cfg.actMC）：原本選的攻擊和其他好走法，各把整局快速打完幾次，挑勝率最高的
+  H.actMC = async function (g, p, r, scored, o = {}) {
+    if (!r.act || (!o.all && r.act.type !== 'attack') || r.act.manual || !scored || !g.rec || g.replaying) return r;
+    const key = (a, f) => JSON.stringify(a) + '|' + f, val = (x) => x.w + 0.004 * x.m;
+    const base = { a: r.act, force: r.force }, seen = new Set([key(base.a, base.force)]), vs = [base];
+    const rest = scored.slice().sort((x, y) => (y.d == null ? -99 : y.d) - (x.d == null ? -99 : x.d) || y.sc - x.sc);
+    const same = o.all ? [] : rest.filter((x) => x.c.a.type === 'attack' && x.c.a.uid === r.act.uid), oth = rest.filter((x) => !same.includes(x) && (o.any || o.all || x.c.a.type === 'attack'));
+    for (const x of [...same.slice(0, o.same || 3), ...oth]) {
+      if (vs.length >= (o.top || 5)) break;
+      const k = key(x.c.a, x.c.force);
+      if (!seen.has(k)) (seen.add(k), vs.push({ a: x.c.a, force: x.c.force }));
+    }
+    if (vs.length < 2) return r;
+    const ms = o.ms || 1e9, t0 = Date.now();
+    const r1 = await H.mcEval(g, p, vs, { kind: 'a', K: o.K1 || 6, ms: ms * 0.5 });
+    if (!r1) return r;
+    const all = vs.map((v, i) => ({ v, r: r1[i], b: i === 0 })), keep = all.slice(1).sort((x, y) => val(y.r) - val(x.r)).slice(0, o.keep || 2);
+    keep.push(all[0]);
+    const r2 = await H.mcEval(g, p, keep.map((x) => x.v), { kind: 'a', K: o.K2 || 12, k0: 100, ms: Math.max(1000, ms - (Date.now() - t0)) });
+    let best = all[0], bs = -Infinity;
+    keep.forEach((x, i) => {
+      const n1 = x.r.n, n2 = r2[i].n, m = (val(x.r) * n1 * 0.5 + val(r2[i]) * n2) / (n1 * 0.5 + n2) + (x.b ? (o.margin == null ? 0.04 : o.margin) : 0);
+      if (m > bs) (bs = m), (best = x);
+    });
+    H._amN = (H._amN || 0) + 1; if (!best.b) H._amD = (H._amD || 0) + 1;
+    return best.b ? r : { act: best.v.a, force: best.v.force };
   };
   H.BASECFG = { maulQ: 1, sacDeploy: 1, maulTh: 2, pilotPref: 1 };
   // Lv8（cfg.tsearch，2026-12-16 兩輪各 3300 組 416:273 z5.45、415:303 z4.18）：卡片效果要選單位／目標時，每個選項都推演一次（先看下一步、再打到這回合結束），挑最好的
@@ -891,7 +921,7 @@
     6: { smart: { initFix: true, attackFirst: 0.5, rollout: 20, top: 14, risk: 0.3, samples: 2, h2: true, tA: 5000, tB: 10000 } },
     7: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, samples: 2, h2: true, tA: 6000, tB: 14000 } },
     // 8（2026-11-25 柏偉要求）：作弊，推演時直接用真實的對手手牌和雙方牌庫順序（不重洗、不猜）
-    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 1, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true, resPlot: 4, tsearch: true, br: true, resMC: { K1: 6, K2: 10, keep: 3, maxR: 6, ms: 9000 } } },
+    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 1, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true, resPlot: 4, tsearch: true, br: true, resMC: { K1: 6, K2: 10, keep: 3, maxR: 6, ms: 9000 }, actMC: { all: 1, K1: 6, K2: 12, keep: 2, top: 5, ms: 6000 } } },
   };
   H.randomAct = function (g, p, acts) {
     const real = acts.filter((a) => !a.manual && a.type !== 'manualAbility' && a.type !== 'manualLeader');
@@ -926,6 +956,13 @@
   // 全力模式：前 6 名候選行動各推演 4 次到回合結束（模擬對戰 128 局對舊版贏 66%）
   H.bestOpt = { rollout: 4, top: 6 };
   H.chooseActionSmart = async function (g, p, acts, opt = H.bestOpt || {}) {
+    let sc = null;
+    const r = await H.chooseSmart0(g, p, acts, opt, (x) => (sc = x));
+    if (!opt.actMC) return r;
+    const cfg = H.cfg;
+    try { return await H.actMC(g, p, r, sc, opt.actMC); } catch (e) { console.warn('actMC failed', e); H._amE = (H._amE || 0) + 1; return r; } finally { H.cfg = cfg; }
+  };
+  H.chooseSmart0 = async function (g, p, acts, opt, tell) {
     let r = null;
     try {
       r = await H.search(g, p, acts, opt);
@@ -933,6 +970,7 @@
       console.warn('search failed', e);
     }
     if (!r) return { act: H.chooseAction(g, p, acts) };
+    tell(r.scored);
     const init = acts.find((a) => a.type === 'initiative');
     const pass = acts.find((a) => a.type === 'pass');
     // 要 Pass／搶先攻之前，能免費打對方基地就先打（攻擊基地自己不受傷，橫置也不影響防守）

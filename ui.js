@@ -1291,6 +1291,7 @@
         recordGame(g);
         const win = g.G.winner === 0;
         SWU.sfx && SWU.sfx(win ? 'win' : 'lose');
+        SWU.Skin && SWU.Skin.finale && SWU.Skin.finale(g, win);
         if (S.match && g.G.winner != null && !g._counted) {
           g._counted = true;
           S.match.wins[g.G.winner]++;
@@ -1374,6 +1375,13 @@
       url ? h('img', { src: url, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : null
     );
   }
+  // 三種新風格用：第一行領袖、第二行基地＋日期名次（原本的樣子用 CSS 藏起來）
+  function tileLabel(d) {
+    const L = SWU.Deck.card(d.leader), B = SWU.Deck.card(d.base), en = SWU.lang === 'en';
+    const m = /(\d{2})-(\d{2})(?: *(冠軍|亞軍|四強|八強))?/.exec(d.meta ? d.name : '');
+    const place = m && m[3] ? (en ? { 冠軍: '1st', 亞軍: '2nd', 四強: 'Top 4', 八強: 'Top 8' }[m[3]] : m[3]) : '';
+    return h('span', { class: 'dtile-l' }, h('b', {}, d.meta && L ? SWU.cardName(L) : d.name), h('small', {}, [B && SWU.cardName(B), m && +m[1] + '/' + +m[2], place].filter(Boolean).join('・')));
+  }
   function isOwnDeck(d) {
     return S.decks.some((x) => x.id === d.id);
   }
@@ -1394,6 +1402,7 @@
         deckArt(d),
         h('span', { class: 'pbadges' }, ...badges(d.id)),
         h('span', { class: 'dtile-n' }, d.event ? d.event.replace(/ \d{4}-\d{2}-\d{2}/, '') : d.name),
+        tileLabel(d),
         SWU.Deck.validate(d).length ? h('span', { class: 'dtile-warn', title: SWU.Deck.validate(d).join('、') }, '⚠') : null
       );
     const addTile = h(
@@ -2265,7 +2274,8 @@
         },
       },
       cardFace(P.base.card, 'card'),
-      h('div', { class: 'basehp' + (baseHP <= 10 ? ' low' : '') }, h('b', {}, baseHP), h('small', {}, '/' + (P.base.card.h || 30))),
+      h('i', { class: 'hpbar' + (baseHP <= 10 ? ' low' : ''), style: '--hp:' + Math.max(0, Math.min(1, baseHP / (P.base.card.h || 30))) }),
+      h('div', { class: 'basehp' + (baseHP <= 10 ? ' low' : '') }, h('b', {}, Math.max(0, baseHP)), h('small', {}, '/' + (P.base.card.h || 30))),
       S.pending && S.pending.type === 'distribute' && S.pending.alloc['base' + pIdx] ? h('span', { class: 'allocbadge' }, '+' + S.pending.alloc['base' + pIdx]) : null
     );
     const leaderEl = L.deployed

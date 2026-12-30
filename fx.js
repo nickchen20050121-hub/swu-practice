@@ -180,6 +180,35 @@
   Skin.attack = function (atk) {
     if (!on()) return;
     const a = rectOf('u' + atk.attacker.uid), b = atk.defender ? rectOf('u' + atk.defender.uid) : rectOf('b' + (1 - atk.p));
-    if (a && b) FX.bolt(a, b, atk.p === 0), (boltAt = Date.now() + 260);
+    if (!a || !b) return;
+    FX.bolt(a, b, atk.p === 0);
+    boltAt = Date.now() + 260;
+    // 攻擊的牌先往後蓄力，再衝向目標。畫在特效層，不影響牌桌
+    const face = a.el.querySelector('.face');
+    if (!face) return;
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, go = Math.min(0.62, 260 / len), tilt = Math.max(-8, Math.min(8, dx / 40));
+    const e = put('fx-lunge', a.x - a.w / 2, a.y - a.h / 2, [
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${(-dx / len) * 14}px,${(-dy / len) * 14}px) scale(1.06)`, opacity: 1, offset: 0.24, easing: 'cubic-bezier(.6,0,1,.6)' },
+      { transform: `translate(${dx * go}px,${dy * go}px) rotate(${tilt}deg) scale(1.12)`, opacity: 1, offset: 0.52, easing: OUT },
+      { transform: 'none', opacity: 1, offset: 0.94 },
+      { transform: 'none', opacity: 0 },
+    ], { duration: 560 });
+    e.style.width = a.w + 'px';
+    e.style.setProperty('--cw', a.w + 'px');
+    e.append(face.cloneNode(true));
+  };
+  // 分出勝負：大字＋雙方基地剩餘血量。不擋滑鼠，2.6 秒後自己消失
+  Skin.finale = function (g, win) {
+    if (!on() || Skin.get() === 'classic' || g.replaying) return;
+    const en = SWU.lang === 'en', hp = (p) => Math.max(0, (g.P(p).base.card.h || 30) - g.P(p).base.damage);
+    const e = put('fx-end ' + (win ? 'win' : 'lose'), null, null, [{ opacity: 0 }, { opacity: 1, offset: 0.09 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }], { duration: 2600, delay: 420, easing: 'linear' });
+    const T = (tag, cls, tx) => { const x = document.createElement(tag); x.className = cls; if (tx) x.textContent = tx; return x; };
+    const box = T('div', 'fx-end-box'), line = T('div', 'fx-end-s');
+    line.append(T('span', 'me', (en ? 'You ' : '你 ') + hp(0)), T('i', ''), T('span', 'them', 'AI ' + hp(1)));
+    box.append(T('b', 'fx-end-t', win ? (en ? 'VICTORY' : '勝利') : en ? 'DEFEAT' : '落敗'), line);
+    e.append(T('i', 'fx-end-ray'), box);
+    box.firstChild.animate([{ transform: 'scale(1.7)', letterSpacing: '.7em', opacity: 0 }, { transform: 'none', letterSpacing: '.3em', opacity: 1 }], { duration: 620, delay: 420, easing: OUT, fill: 'both' });
+    line.animate([{ transform: 'translateY(14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 860, easing: OUT, fill: 'both' });
   };
 })();
