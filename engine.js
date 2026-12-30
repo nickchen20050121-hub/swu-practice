@@ -131,6 +131,14 @@
   SWU.shuffle = shuffle;
 
   // ---------- 遊戲 ----------
+  // 升級卡「Attached unit gains 關鍵字」的判讀，每張卡只判一次
+  const _akw = new WeakMap();
+  function attachedKw(card, side) {
+    let m = _akw.get(card);
+    if (!m) _akw.set(card, (m = {}));
+    if (m[side] === undefined) m[side] = SWU.sideText(card, side).match(/^Attached unit gains (Sentinel|Overwhelm|Saboteur|Grit|Ambush|Hidden|Raid (\d+)|Restore (\d+))\.?$/m);
+    return m[side];
+  }
   class Game {
     constructor(decks, io, opts = {}) {
       // decks: [{leader, base, cards:[card...]}] ×2 ； io: [io0, io1]
@@ -342,6 +350,15 @@
     isLeaderUnit(u) {
       return !!(u && (u.isLeader || (u.upgrades || []).some((x) => x.leaderPilot || x.card.n === 'The Darksaber')));
     }
+    // 快篩：這個單位有沒有可能帶光環。只有「普通單位、沒升級、沒借能力、沒有會給能力的牌在場」才直接看卡片本身；其他一律照舊算
+    mayAura(o) {
+      const G = this.G;
+      if (o.upgrades.length || o.borrow || (G.phaseGrants && G.phaseGrants.length)) return true;
+      const e = SWU.EFFECTS.get(o.card, o.isLeader ? 'unit' : 'card');
+      if (e && e.aura) return true;
+      for (const P of G.players) for (const x of P.units) if (SWU.AURA_GRANT.has(x.card.key) || (SWU.GLOBAL_GRANT && SWU.GLOBAL_GRANT.has(x.card.key))) return true;
+      return false;
+    }
     statics(u) {
       // 持續效果：卡片本身、場上其他卡的光環、升級卡
       // 光環互相參照（例如「有某關鍵字的單位得到某關鍵字」）時避免無限遞迴
@@ -375,10 +392,12 @@
           if (be && be.baseAura) add(be.baseAura(this, up, P.idx, u));
         }
       if (blank) return out;
-      for (const other of this.allUnits()) {
-        const oe = this.eff(other);
-        if (oe && oe.aura && other !== u) add(oe.aura(this, other, u));
-      }
+      for (const P of this.G.players)
+        for (const other of [...P.units]) {
+          if (other === u || !this.mayAura(other)) continue;
+          const oe = this.eff(other);
+          if (oe && oe.aura) add(oe.aura(this, other, u));
+        }
       for (const P of this.G.players) {
         if (P.leader.deployed) continue;
         const le = SWU.EFFECTS.get(P.leader.card, 'leader');
@@ -388,7 +407,7 @@
         const ue = SWU.EFFECTS.get(up.card, this.upSide(up));
         if (ue && ue.attachedStatic) add(ue.attachedStatic(this, up, u));
         if (up.leaderPilot) continue;
-        const g = SWU.sideText(up.card, this.upSide(up)).match(/^Attached unit gains (Sentinel|Overwhelm|Saboteur|Grit|Ambush|Hidden|Raid (\d+)|Restore (\d+))\.?$/m);
+        const g = attachedKw(up.card, this.upSide(up));
         if (g && !(ue && ue.attachedStatic)) {
           if (g[2]) add({ kw: { Raid: +g[2] } });
           else if (g[3]) add({ kw: { Restore: +g[3] } });

@@ -1912,6 +1912,7 @@
   GFX.clearCache = () => {
     claudeCache = {};
     memo.clear();
+    SWU._fxVer = (SWU._fxVer || 0) + 1;
     saveCache();
   };
 
@@ -1985,6 +1986,7 @@ Traits are UPPERCASE. Keywords (Sentinel, Raid N, Overwhelm, etc. printed alone 
           e.program.failed = e.program.failed || [];
           claudeCache[ckey(it.card, it.side)] = e.program;
           memo.delete(ckey(it.card, it.side));
+          SWU._fxVer = (SWU._fxVer || 0) + 1;
           done++;
         }
         saveCache();
@@ -2000,6 +2002,7 @@ Traits are UPPERCASE. Keywords (Sentinel, Raid N, Overwhelm, etc. printed alone 
     for (const k in map) {
       claudeCache[k] = map[k];
       memo.delete(k);
+      SWU._fxVer = (SWU._fxVer || 0) + 1;
     }
   };
 })();

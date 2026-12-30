@@ -194,6 +194,7 @@
           if (maxC <= 3 && pw(M) > pw(O)) s -= C.saveRem; // 好的解牌留給大目標
         }
       }
+      if (H._rk) H._rk.push([a, s]);
       if (s > bestS) {
         bestS = s;
         best = a;
@@ -567,6 +568,59 @@
       await breathe();
       return sim0(c, deep);
     };
+    const seq = async (c, script, peek) => {
+      let score = null, info = null, n = 0, i = 0, rg = 0;
+      let force = c.force != null ? { uid: c.a.uid, t: c.force } : null;
+      const mk = () => ({
+        chooseAction: async (g2, who, acts2) => {
+          if (i < script.length) {
+            const o = script[i++], a = acts2[o.i];
+            if (!a) throw STOP;
+            force = o.force != null ? { uid: a.uid, t: o.force } : null;
+            return a;
+          }
+          if (peek) {
+            H._rk = [];
+            try { H.chooseAction(g2, who, acts2); } finally { info = { who, rk: H._rk }; H._rk = null; }
+            const opts = [];
+            for (const [a, s0] of info.rk) {
+              if (a.manual || a.type === 'manualAbility' || a.type === 'manualLeader') continue;
+              const ix = acts2.indexOf(a);
+              if (a.type === 'attack') {
+                const u = g2.findUnit(a.uid);
+                if (!u) continue;
+                const t = g2.attackTargets(u);
+                for (const d of t.units) opts.push({ i: ix, force: d.uid, s: s0 });
+                if (t.base) opts.push({ i: ix, force: 'base' + (1 - who), s: s0 });
+              } else if (s0 > -4) opts.push({ i: ix, s: s0 });
+            }
+            info.opts = opts.sort((m, q) => q.s - m.s);
+            throw STOP;
+          }
+          if (n++ < 100) return H.chooseAction(g2, who, acts2);
+          score = H.evalState(g2, p);
+          throw STOP;
+        },
+        choose: async (g2, qq, req) => {
+          if (force && req.kind === 'target' && req.ctx && req.ctx.uid === force.uid && req.options.some((o) => o.id === force.t)) { const t = force.t; force = null; return [t]; }
+          if (req.ctx && req.ctx.regroupResource) {
+            if (opt.h2 && rg++ < 2) return H.choose(g2, qq, req); // 看兩回合時，和推演用同一個終點評分
+            score = H.evalState(g2, p);
+            throw STOP;
+          }
+          return H.choose(g2, qq, req);
+        },
+        distribute: undefined,
+        resolveManual: async () => {},
+      });
+      const g2 = new SWU.Game(g.decks, [mk(), mk()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: 'a', v: JSON.parse(JSON.stringify(c.a)) }] });
+      const ce = console.error;
+      console.error = () => {};
+      try { await g2.run(); } catch (e) { if (e !== STOP) throw e; } finally { console.error = ce; }
+      if (peek) return info;
+      return score == null ? H.evalState(g2, p) : score;
+    };
+    const seqY = async (c, script, peek) => { await breathe(); return seq(c, script, peek); };
     let best = null, bestS = -Infinity;
     try {
       const scored = [];
@@ -590,16 +644,52 @@
           if (Date.now() - t0 > (opt.tB || 6000)) break;
           const rs = [];
           for (let k = 0; k < opt.rollout; k++) rs.push(await simY(x.c, 'roll'));
+          x.roll = rs[0];
           const mean = rs.reduce((a, b) => a + b, 0) / rs.length;
           // 風險：同一個行動在不同推演裡結果差很多（例如怕對手手上有解牌），就扣分
           const sd = Math.sqrt(rs.reduce((a, b) => a + (b - mean) ** 2, 0) / rs.length);
           let d = mean - (opt.risk || 0) * sd + x.sc * (opt.blend == null ? 0.3 : opt.blend);
+          x.d = d;
           if (d > bd) {
             bd = d;
             bc = x.c;
           }
         }
         if (bc) best = bc;
+      }
+      // 找最優解（cfg.br，柏偉 2026-12-22）：我走這步 → 對手最強的回應 → 我最好的解法，挑最壞情況最好的走法
+      if (opt.br && opt.cheat && scored.length > 1) {
+        const B = { top: 3, opp: 8, worst: 2, mine: 6, ...(typeof opt.br === 'object' ? opt.br : {}) };
+        const late = () => Date.now() - t0 > (opt.tB || 6000);
+        const top = scored.filter((x) => x.d != null).sort((x, y) => y.d - x.d).slice(0, B.top);
+        let bd = -Infinity, bc = null, full = true;
+        for (const x of top) {
+          const first = await seqY(x.c, [], true);
+          let v = x.roll;
+          if (first && first.who !== p && first.opts.length) {
+            const reps = [];
+            for (const o of first.opts.slice(0, B.opp)) {
+              if (late()) break;
+              reps.push({ o, v: await seqY(x.c, [o], false) });
+            }
+            reps.sort((m, n) => m.v - n.v); // 對我最不利的排前面
+            let worst = Infinity;
+            for (const r of reps.slice(0, B.worst)) {
+              let mine = r.v;
+              const nx = await seqY(x.c, [r.o], true);
+              if (nx && nx.who === p) for (const o of nx.opts.slice(0, B.mine)) {
+                if (late()) break;
+                mine = Math.max(mine, await seqY(x.c, [r.o, o], false));
+              }
+              worst = Math.min(worst, mine);
+            }
+            if (worst < Infinity) v = worst;
+          }
+          if (late()) { full = false; break; } // 沒算完就不採用，維持原本的選擇
+          const d = v + x.sc * (opt.blend == null ? 0.3 : opt.blend);
+          if (d > bd) (bd = d), (bc = x.c);
+        }
+        if (full && bc) best = bc;
       }
       // 高手打法：能攻擊時先攻擊再出牌（出牌之後對手可能先把攻擊者解掉）；分數差不多就先打
       if (opt.attackFirst && best && best.a.type === 'play') {
@@ -665,6 +755,82 @@
   // 6～7：推演看到下一回合（h2）、每個候選多抽幾種對手手牌、想更久
   // 所有等級共用的開關（2026-12-07 姊姊，規則層成對 A/B 確認變強）：
   // maulQ＋sacDeploy＋maulTh 2：部署會打回本階段被擊敗單位的領袖（Maul | Old Master），先獻祭再部署、祭品夠好才按；meta16 兩輪 600 組 66:37（p≈0.004）
+  // 整局推演選牌（cfg.mc）：每個選項都用快速規則把整局打完 K 次（每次加一點隨機變化），挑勝率最高的
+  H.mcEval = async function (g, p, vs, o = {}) {
+    if (!SWU.engineRT || !g.rec || g.replaying) return null;
+    const K = o.K || 12, eps = o.eps == null ? 0.12 : o.eps, STOP = { stop: true };
+    const UI = typeof document !== 'undefined', t0 = Date.now();
+    let rt = SWU.engineRT.get(), last = Date.now();
+    const breathe = async () => {
+      if (!UI || Date.now() - last < 40) return;
+      SWU.engineRT.set(rt);
+      await new Promise((r) => setTimeout(r, 0));
+      rt = SWU.engineRT.get(); last = Date.now();
+    };
+    const saved = H.cfg;
+    const res = vs.map(() => ({ w: 0, n: 0, m: 0 }));
+    const one = async (v, k) => {
+      let seed = ((k + (o.k0 || 0)) * 7919 + g.rec.length * 104729 + 13) >>> 0;
+      const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+      let n = 0;
+      const io = () => ({
+        chooseAction: async (g2, who, acts) => {
+          if (n++ > 700) throw STOP;
+          if (rnd() < eps) {
+            const real = acts.filter((a) => !a.manual && a.type !== 'manualAbility' && a.type !== 'manualLeader' && a.type !== 'pass' && a.type !== 'initiative');
+            if (real.length) return real[Math.floor(rnd() * real.length)];
+          }
+          return H.chooseAction(g2, who, acts);
+        },
+        choose: async (g2, qq, r2) => H.choose(g2, qq, r2),
+        distribute: undefined, resolveManual: async () => {},
+      });
+      const g2 = new SWU.Game(g.decks, [io(), io()], { ...g.opts, seed: g.seed, uid0: g.uid0, replay: [...g.rec, { p, k: o.kind || 'c', v }] });
+      const ce = console.error; console.error = () => {};
+      try { await g2.run(); } catch (e) {} finally { console.error = ce; }
+      const hp = (q) => Math.max(0, (g2.P(q).base.card.h || 30) - g2.P(q).base.damage);
+      return { w: g2.G.winner == null ? 0.5 : g2.G.winner === p ? 1 : 0, m: hp(p) - hp(1 - p) };
+    };
+    try {
+      for (let k = 0; k < K; k++) for (let i = 0; i < vs.length; i++) {
+        if (o.ms && Date.now() - t0 > o.ms && k >= 2 && i === 0) { k = K; break; }
+        await breathe();
+        H.cfg = saved;
+        const r = await one(vs[i], k);
+        res[i].w += r.w; res[i].m += r.m; res[i].n++;
+      }
+    } finally { SWU.engineRT.set(rt); H.cfg = saved; }
+    return res.map((r) => ({ w: r.w / r.n, m: r.m / r.n, n: r.n }));
+  };
+  // 放資源用整局推演決定（cfg.resMC）：先每種放法打 K1 局，留下最好的幾種再打 K2 局
+  H.resMC = async function (g, p, req, o = {}) {
+    const c = req.ctx || {};
+    if (req.kind !== 'cards' || !(c.setupResource || c.regroupResource) || !g.rec || g.replaying) return null;
+    const R = g.P(p).resources.length;
+    if (c.regroupResource && (R >= (o.maxR || 8) || !req.options.length)) return null;
+    const inst = (id) => { const x = g.findAny(id); return x ? x.card.key : id; };
+    const seen = new Set(), vs = [];
+    const add = (v) => { const k = v.map(inst).sort().join('#'); if (!seen.has(k)) (seen.add(k), vs.push(v)); };
+    const base = H.choose(g, p, req);
+    add(base);
+    if (c.setupResource) { for (let a = 0; a < req.options.length; a++) for (let b = a + 1; b < req.options.length; b++) add([req.options[a].id, req.options[b].id]); }
+    else { for (const x of req.options) add([x.id]); if (R >= 5) add([]); }
+    if (vs.length < 2) return base;
+    const t0 = Date.now(), ms = o.ms || 1e9, val = (r) => r.w + 0.004 * r.m;
+    const r1 = await H.mcEval(g, p, vs, { K: o.K1 || 8, ms: ms * 0.6 });
+    if (!r1) return null;
+    const top = vs.map((v, i) => ({ v, r: r1[i], b: i === 0 })).sort((x, y) => val(y.r) - val(x.r));
+    const keep = top.slice(0, o.keep || 4);
+    if (!keep.some((x) => x.b)) keep.push(top.find((x) => x.b)); // 原本的公式一定進決選
+    const r2 = await H.mcEval(g, p, keep.map((x) => x.v), { K: o.K2 || 16, k0: 100, ms: Math.max(1500, ms - (Date.now() - t0)) });
+    let best = null, bs = -Infinity;
+    keep.forEach((x, i) => {
+      const n1 = x.r.n, n2 = r2[i].n, m = (val(x.r) * n1 * 0.5 + val(r2[i]) * n2) / (n1 * 0.5 + n2) + (x.b ? o.margin == null ? 0.03 : o.margin : 0);
+      if (m > bs) (bs = m), (best = x.v);
+    });
+    H._mcN = (H._mcN || 0) + 1; if (best !== base) H._mcD = (H._mcD || 0) + 1;
+    return best;
+  };
   H.BASECFG = { maulQ: 1, sacDeploy: 1, maulTh: 2, pilotPref: 1 };
   // Lv8（cfg.tsearch，2026-12-16 兩輪各 3300 組 416:273 z5.45、415:303 z4.18）：卡片效果要選單位／目標時，每個選項都推演一次（先看下一步、再打到這回合結束），挑最好的
   H.searchChoice = async function (g, p, req, opt = {}) {
@@ -725,7 +891,7 @@
     6: { smart: { initFix: true, attackFirst: 0.5, rollout: 20, top: 14, risk: 0.3, samples: 2, h2: true, tA: 5000, tB: 10000 } },
     7: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, samples: 2, h2: true, tA: 6000, tB: 14000 } },
     // 8（2026-11-25 柏偉要求）：作弊，推演時直接用真實的對手手牌和雙方牌庫順序（不重洗、不猜）
-    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 28, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true, resPlot: 4, tsearch: true } },
+    8: { smart: { initFix: true, attackFirst: 0.5, rollout: 1, top: 16, risk: 0.3, h2: true, tA: 6000, tB: 14000, cheat: true, resPlot: 4, tsearch: true, br: true, resMC: { K1: 6, K2: 10, keep: 3, maxR: 6, ms: 9000 } } },
   };
   H.randomAct = function (g, p, acts) {
     const real = acts.filter((a) => !a.manual && a.type !== 'manualAbility' && a.type !== 'manualLeader');
@@ -1090,6 +1256,15 @@
             let v = null;
             try { v = await H.searchChoice(g, p, req); } catch (e) { console.warn('searchChoice failed', e); }
             H.cfg = { ...H.BASECFG, ...L8.smart };
+            if (v) return v;
+          }
+          // Lv8 放資源：每種放法都把整局快速打完幾次，挑勝率最高的（有時間上限；出錯就用原本的公式）
+          if (L8.smart && L8.smart.resMC) {
+            let v = null;
+            const cfg = { ...H.BASECFG, ...L8.smart };
+            H.cfg = cfg;
+            try { v = await H.resMC(g, p, req, L8.smart.resMC); } catch (e) { console.warn('resMC failed', e); }
+            H.cfg = cfg;
             if (v) return v;
           }
           return H.levelChoose(g, p, req, AI.levelNum());

@@ -14,3 +14,8 @@
 - `engine.js`：規則引擎；`effects.js`、`gfx.js`、`programs.js`：卡片效果
 - `i18n.js`：中英文字；`deck.js`：牌組、匯入匯出、分析；`ai.js`：AI 對手；`sfx.js`：音效；`ui.js`：介面
 - `tools/`：模擬對戰與測試工具
+- `skins.css`、`fx.js`、`img/`：三種畫面風格（設定裡換）和特效
+
+## 圖片來源
+- `img/skin_*.webp` 三張背景圖：用 Google Gemini 生成。
+- 這是玩家自製的練習工具，與 Lucasfilm、Fantasy Flight Games 無關；卡牌名稱與卡圖的權利屬於原權利人。

@@ -9,10 +9,23 @@
   function def(key, side, impl) {
     impl.implemented = true;
     REG.set(key.toLowerCase() + '#' + side, impl);
+    SWU._fxVer = (SWU._fxVer || 0) + 1;
   }
+  // 查詢結果記在卡片物件上（推演時每秒查幾十萬次）；登記新效果或重新判讀時 _fxVer 會變，舊的自動作廢
+  let fxMemo = new WeakMap(), fxMemoVer = -1;
   SWU.EFFECTS = {
     get(card, side = 'card') {
       if (!card) return null;
+      if (fxMemoVer !== SWU._fxVer) (fxMemo = new WeakMap()), (fxMemoVer = SWU._fxVer);
+      let m = fxMemo.get(card);
+      if (!m) fxMemo.set(card, (m = {}));
+      const c = m[side];
+      if (c !== undefined) return c;
+      const r = this._get(card, side);
+      if (fxMemoVer === SWU._fxVer) m[side] = r;
+      return r;
+    },
+    _get(card, side) {
       const h = REG.get((card.key || SWU.cardKey(card)).toLowerCase() + '#' + side);
       if (h && !h.auto && !h.extend) return h;
       const gx = SWU.GFX && (h && h.extend && SWU.GFX.implClean ? SWU.GFX.implClean(card, side) : SWU.GFX.impl(card, side));

@@ -1267,6 +1267,7 @@
         renderBoard();
       } else if (ev.type === 'attack') {
         const atk = ev.atk;
+        SWU.Skin && SWU.Skin.attack(atk);
         setAnim({ kind: 'attack', p: atk.p, a: atk.attacker.uid, d: atk.defender ? atk.defender.uid : null, base: atk.base ? 1 - atk.p : null });
         renderBoard();
       } else if (ev.type === 'play') {
@@ -2051,6 +2052,7 @@
     const el = h(
       'div',
       {
+        'data-fx': 'u' + u.uid,
         style: (animClass(u.uid) || {}).style || null,
         class: 'unit' + ((animClass(u.uid) || {}).cls || '') + (u.exhausted ? ' exhausted' : '') + (opt ? ' can' : '') + (acts.length ? ' act' : '') + (S.actMode === 'attack' && acts.some((x) => x.type === 'attack') ? ' hl' : '') + (selected || toolSel || S.selUid === u.uid ? ' sel' : '') + (u.isLeader ? ' leaderunit' : '') + ((atkTargetIds() || new Set()).has(u.uid) ? ' can atktg' : ''),
         tabindex: opt || acts.length ? '0' : null,
@@ -2249,6 +2251,7 @@
     const baseEl = h(
       'div',
       {
+        'data-fx': 'b' + pIdx,
         style: (animClass(null, pIdx) || {}).style || null,
         class: 'basecard' + ((animClass(null, pIdx) || {}).cls || '') + (baseOpt || (atkTargetIds() || new Set()).has('base' + pIdx) ? ' can' : '') + (toolSel ? ' sel' : ''),
         onmouseenter: () => setPreview(P.base.card, 'card'),
@@ -2755,8 +2758,10 @@
   function renderBoard() {
     const b = $('#board');
     if (!b || !S.game) return;
+    SWU.Skin && SWU.Skin.before(S.game);
     b.innerHTML = '';
     b.append(statusBar(), feedEl(), playerZone(1), promptBar(), playerZone(0), handEl());
+    SWU.Skin && SWU.Skin.after(S.game);
   }
 
   // 選卡視窗（資源、棄牌、搜尋）
@@ -3798,6 +3803,14 @@
         'section',
         { class: 'panel settings' },
         gamesField,
+        SWU.Skin
+          ? h(
+              'div',
+              { class: 'field' },
+              h('label', {}, zh ? '畫面風格' : 'Look'),
+              h('div', { class: 'skins' }, ...SWU.Skin.list.map(([k, a, b]) => h('button', { class: 'skinopt' + (SWU.Skin.get() === k ? ' on' : ''), 'aria-pressed': SWU.Skin.get() === k ? 'true' : 'false', onclick: () => (SWU.Skin.set(k), render()) }, h('i', { style: k === 'classic' ? null : 'background-image:url(img/skin_' + k + '.webp)' }), h('span', {}, zh ? a : b))))
+            )
+          : null,
         h(
           'div',
           { class: 'field' },
@@ -3923,6 +3936,7 @@
     } catch (e) {
       SWU.AI.settings.owner = false;
     }
+    SWU.Skin && SWU.Skin.apply();
     SWU.initDB(window.SWU_CARDS);
     SWU.markVanillaKeywordCards();
     document.documentElement.lang = SWU.lang === 'zh' ? 'zh-Hant' : 'en';
