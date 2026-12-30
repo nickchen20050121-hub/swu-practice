@@ -107,7 +107,7 @@ html[data-skin]{background:var(--bg)}
 .dtile-l{display:none}
 [data-skin] .dtile-l{display:grid;gap:1px;padding:7px 9px 8px;text-align:left;min-width:0}
 [data-skin] .dtile-l b{font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-skin] .dtile-l small{font-size:12px;line-height:1.35;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-skin] .dtile-l small{font-size:12px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere;text-wrap:balance}
 [data-skin] .dtile-n:has(+ .dtile-l){display:none}
 
 /* 基地血條：綠→橘→紅，扣血會慢慢退 */

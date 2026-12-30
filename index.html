@@ -107,6 +107,7 @@ main#view{padding:14px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,en
 .qm-head .sep{color:var(--muted)}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;cursor:pointer}
 .dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.pager{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:12px 0 4px}.pager button{min-width:44px;min-height:44px;font-size:16px;font-variant-numeric:tabular-nums}.pager .on{border-color:var(--accent)!important;box-shadow:0 0 0 2px var(--glow)!important;font-weight:700}
 .dtile{position:relative;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);display:flex;flex-direction:column;cursor:pointer;color:var(--ink)}
 .dtile:hover,.dtile:focus-visible{border-color:var(--accent)}
 .dtile.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--glow)}
@@ -627,7 +628,7 @@ body.peekboard #modal,body.peekboard #peek,body.peekboard #zoom{visibility:hidde
 .castpop small{color:#c0392b;font-weight:700}
 @media (prefers-reduced-motion:reduce){.anim-lunge-down,.anim-lunge-up,.anim-hit,.anim-drop,.castpop{animation:none!important}}
 </style>
-<link rel="stylesheet" href="skins.css?v=12">
+<link rel="stylesheet" href="skins.css?v=13">
 </head>
 <body>
 <div id="app"></div>
@@ -642,13 +643,13 @@ body.peekboard #modal,body.peekboard #peek,body.peekboard #zoom{visibility:hidde
 <script src="effects3.js?v=202612161500"></script>
 <script src="programs.js?v=202612071600"></script>
 <script src="effects4.js?v=202612071600"></script>
-<script src="meta_decks.js?v=202612160300"></script>
+<script src="meta_decks.js?v=202612301720"></script>
 <script src="quiz.js?v=202612030500"></script>
 <script src="deck.js?v=202612030442"></script>
 <script src="ai.js?v=202612301650"></script>
 <script src="sfx.js?v=202612030500"></script>
 <script src="fx.js?v=2"></script>
-<script src="ui.js?v=202612301340"></script>
+<script src="ui.js?v=202612301800"></script>
 <script>SWU.boot();</script>
 </body>
 </html>

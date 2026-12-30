@@ -21,7 +21,7 @@
     tabPlay: '對戰', tabBuild: '組牌器', tabSettings: '設定', tabHelp: '說明',
     shareLink: '分享連結', shareLinkHint: '複製一個網址，開啟就會載入這副牌組（也可以當備份）', shareNeedLB: '先選好領袖和基地才能分享喔', sharedLoaded: '已載入分享的牌組：按「儲存」才會存進這台裝置', sharedBad: '這個牌組連結讀不出來', sharedWarn: '有 {0} 張卡找不到：{1}', confirmDelAsk: '確定要刪除「{0}」嗎？刪掉就救不回來了。\n（建議先按「🔗 分享連結」存一份備份）', expFtOpened: '已複製牌組並開啟 Force Table：在它的匯入牌組（SWUDB JSON）長按貼上', expKbOpened: '已複製牌組並開啟 Karabast：在它的牌組匯入長按貼上',
     expFt: '匯出 Force Table', expFtHint: '複製 SWUDB JSON 並開新分頁到 Force Table，到它的匯入牌組貼上', expKb: '匯出 Karabast', expKbHint: 'SWUDB JSON 格式，複製後到 Karabast 的牌組匯入貼上', expMelee: '匯出 Melee', expMeleeHint: 'Melee.gg 牌表文字格式（張數 | 卡名 | 副標），比賽報名貼牌表用', dimgBtn: '牌組圖片', dimgDownload: '下載圖片', dimgMaking: '正在產生圖片…', dimgDone: '已下載', dimgTextOnly: '已下載（有些卡圖讀不到，改用文字版）', dimgFail: '產生圖片失敗，請再試一次', lvName: '第 {0} 級', lv1: '照基本打法：先下費用合適的牌、挑好打的目標攻擊', lv2: '每一步都先預想結果，會推測你手上可能有什麼牌', lv3: '會把最好的幾個行動推演到回合結束再決定', lv4: '推演更多次，比較少被你的手牌嚇到或騙到', lv5: '從你的領袖、基地、出過的牌和比賽環境推測你的牌組，把最好的 12 個候選行動各推演 14 次，算利益也算風險（原本的最強）', lv6: '推演一路看到下一回合，每個行動都假設你手上有幾種不同的牌（想得更久）', lv7: '不作弊的最強：最好的 16 個行動各推演 28 次、看到下一回合，對你的手牌抽 2 種可能來比較，最怕被反打（想得最久）', lv8: '最高等級：想得和第 7 級一樣久，推演更準',
-    setSound: '音效', setVolume: '音量', setZoom: '滑鼠指到卡片時放大顯示（手機長按）', lbYuna: '由奈', lbAdd: '新增牌組', lbRandom: '隨機比賽牌組', lbPickHint: '從左邊點一副牌組', lbBack: '返回', lbTileHint: '點牌組可以看牌表，再選給你（P1）或由奈（P2）用。', lbMine: '我的牌組（{0}）', lbMeta: '🏆 比賽得名牌組（{0}）', lbVersus: '對戰', lbSwap: '交換牌組', lbSwapNo: '由奈是隨機牌組時不能交換', lbReset: '重置牌組', lbAiTitle: '由奈設定', lbLevel: '難度：', lbStyle: '打法：', ai_level_basic: '一般', ai_level_basic_d: '只看眼前最好的一步，適合剛熟悉牌組時練習', ai_level_full: '全力', ai_level_full_d: '預想每個行動的結果，並推測你的手牌', ai_style_default: '預設', ai_style_default_d: '依場面選擇最好的走法', ai_style_aggro: '侵略', ai_style_aggro_d: '專心攻擊你的基地', ai_style_control: '控制', ai_style_control_d: '先清場、保留手牌，打長期戰', lbHomeTitle: '要怎麼跟由奈練牌？', lbSingleDesc: '打一局，馬上開始', lbBo3Desc: '照比賽規則三戰兩勝，局間可以換備牌', lbBuildDesc: '組自己的牌組，或匯入 SWUDB 牌表', dl_ground: '地面單位', dl_space: '太空單位', dl_event: '事件', dl_upgrade: '升級', dl_other: '其他', dl_side: '備牌', dvAspects: '屬性', dvDraw: '主牌', dvP1: '選為 P1（你）', dvP2: '選為 P2（由奈）', dvEdit: '編輯', dvCopyEdit: '複製並編輯',
+    setSound: '音效', setVolume: '音量', setZoom: '滑鼠指到卡片時放大顯示（手機長按）', lbYuna: '由奈', lbPages: '牌組分頁', lbPrev: '上一頁', lbNext: '下一頁', lbAdd: '新增牌組', lbRandom: '隨機比賽牌組', lbPickHint: '從左邊點一副牌組', lbBack: '返回', lbTileHint: '點牌組可以看牌表，再選給你（P1）或由奈（P2）用。', lbMine: '我的牌組（{0}）', lbMeta: '🏆 比賽得名牌組（{0}）', lbVersus: '對戰', lbSwap: '交換牌組', lbSwapNo: '由奈是隨機牌組時不能交換', lbReset: '重置牌組', lbAiTitle: '由奈設定', lbLevel: '難度：', lbStyle: '打法：', ai_level_basic: '一般', ai_level_basic_d: '只看眼前最好的一步，適合剛熟悉牌組時練習', ai_level_full: '全力', ai_level_full_d: '預想每個行動的結果，並推測你的手牌', ai_style_default: '預設', ai_style_default_d: '依場面選擇最好的走法', ai_style_aggro: '侵略', ai_style_aggro_d: '專心攻擊你的基地', ai_style_control: '控制', ai_style_control_d: '先清場、保留手牌，打長期戰', lbHomeTitle: '要怎麼跟由奈練牌？', lbSingleDesc: '打一局，馬上開始', lbBo3Desc: '照比賽規則三戰兩勝，局間可以換備牌', lbBuildDesc: '組自己的牌組，或匯入 SWUDB 牌表', dl_ground: '地面單位', dl_space: '太空單位', dl_event: '事件', dl_upgrade: '升級', dl_other: '其他', dl_side: '備牌', dvAspects: '屬性', dvDraw: '主牌', dvP1: '選為 P1（你）', dvP2: '選為 P2（由奈）', dvEdit: '編輯', dvCopyEdit: '複製並編輯',
     lobbyTitle: '開一局練習', yourDeck: '你的牌組', yunaDeck: '由奈的牌組', start: '開始對戰', resume: '回到對局', newGame: '重新開局',
     needDecks: '先到組牌器建一副牌，或直接選一套 🏆 比賽牌組。', aiStatusOn: '由奈會用 Claude 思考（{0}）', aiStatusOff: '還沒設定 API 金鑰，由奈先用內建打法。到「設定」輸入金鑰就能變聰明。',
     round: '第 {0} 回合', phase_setup: '開局', phase_action: '行動階段', phase_regroup: '整備階段', initiative: '主動權', taken: '已拿',
@@ -58,7 +58,7 @@
     tabPlay: 'Play', tabBuild: 'Deck builder', tabSettings: 'Settings', tabHelp: 'Help',
     shareLink: 'Share link', shareLinkHint: 'Copy a link that loads this deck when opened (also a backup)', shareNeedLB: 'Pick a leader and base first', sharedLoaded: 'Shared deck loaded: press Save to keep it on this device', sharedBad: 'Could not read this deck link', sharedWarn: '{0} cards not found: {1}', confirmDelAsk: 'Delete "{0}"? This cannot be undone.\n(Tip: copy a Share link first as a backup)', expFtOpened: 'Deck copied and Force Table opened: paste it into its deck import (SWUDB JSON)', expKbOpened: 'Deck copied and Karabast opened: paste it into its deck import',
     expFt: 'Export Force Table', expFtHint: 'Copies SWUDB JSON and opens Force Table in a new tab; paste it into its deck import', expKb: 'Export Karabast', expKbHint: 'SWUDB JSON; paste it into Karabast deck import', expMelee: 'Export Melee', expMeleeHint: 'Melee.gg decklist text (count | name | subtitle) for tournament registration', dimgBtn: 'Deck image', dimgDownload: 'Download image', dimgMaking: 'Making image…', dimgDone: 'Downloaded', dimgTextOnly: 'Downloaded (some card art could not be loaded, used text instead)', dimgFail: 'Could not make the image, please try again', lvName: 'Level {0}', lv1: 'Solid basics: plays on curve and attacks good targets', lv2: 'Looks one step ahead and guesses what is in your hand', lv3: 'Plays out the best few actions to the end of the round before deciding', lv4: 'Plays out more rounds; harder to bluff', lv5: 'Reads your deck from your leader, base, played cards and the meta, plays out its 12 best candidates 14 times each and weighs gain against risk (the old strongest)', lv6: 'Plays out into the next round and tries several possible hands for you (thinks longer)', lv7: 'Strongest fair level: plays out its 16 best candidates 28 times each into the next round, samples 2 possible hands for you and plays safest against punishes (thinks the longest)', lv8: 'Top level: thinks as long as level 7, with more accurate playouts',
-    setSound: 'Sound effects', setVolume: 'Volume', setZoom: 'Enlarge cards on hover (long-press on phones)', lbYuna: 'Yuna', lbAdd: 'New deck', lbRandom: 'Random tournament deck', lbPickHint: 'Pick a deck on the left', lbBack: 'Back', lbTileHint: 'Click a deck to see its list, then pick it for you (P1) or Yuna (P2).', lbMine: 'My decks ({0})', lbMeta: '🏆 Tournament decks ({0})', lbVersus: 'Match-up', lbSwap: 'Swap decks', lbSwapNo: "Can't swap while Yuna uses a random deck", lbReset: 'Reset decks', lbAiTitle: 'Yuna settings', lbLevel: 'Difficulty:', lbStyle: 'Play style:', ai_level_basic: 'Normal', ai_level_basic_d: 'Takes the best move in front of her; good while learning a deck', ai_level_full: 'Full strength', ai_level_full_d: 'Looks ahead at each action and predicts your hand', ai_style_default: 'Default', ai_style_default_d: 'Picks the best line for the board', ai_style_aggro: 'Aggressive', ai_style_aggro_d: 'Focuses on hitting your base', ai_style_control: 'Control', ai_style_control_d: 'Clears the board, keeps cards, plays the long game', lbHomeTitle: 'How do you want to practice?', lbSingleDesc: 'One game, start right away', lbBo3Desc: 'Best of three with sideboarding between games', lbBuildDesc: 'Build your own deck or import from SWUDB', dl_ground: 'Ground units', dl_space: 'Space units', dl_event: 'Events', dl_upgrade: 'Upgrades', dl_other: 'Other', dl_side: 'Sideboard', dvAspects: 'Aspects', dvDraw: 'Draw deck', dvP1: 'Select P1 (you)', dvP2: 'Select P2 (Yuna)', dvEdit: 'Edit', dvCopyEdit: 'Copy & edit',
+    setSound: 'Sound effects', setVolume: 'Volume', setZoom: 'Enlarge cards on hover (long-press on phones)', lbYuna: 'Yuna', lbPages: 'Deck pages', lbPrev: 'Previous page', lbNext: 'Next page', lbAdd: 'New deck', lbRandom: 'Random tournament deck', lbPickHint: 'Pick a deck on the left', lbBack: 'Back', lbTileHint: 'Click a deck to see its list, then pick it for you (P1) or Yuna (P2).', lbMine: 'My decks ({0})', lbMeta: '🏆 Tournament decks ({0})', lbVersus: 'Match-up', lbSwap: 'Swap decks', lbSwapNo: "Can't swap while Yuna uses a random deck", lbReset: 'Reset decks', lbAiTitle: 'Yuna settings', lbLevel: 'Difficulty:', lbStyle: 'Play style:', ai_level_basic: 'Normal', ai_level_basic_d: 'Takes the best move in front of her; good while learning a deck', ai_level_full: 'Full strength', ai_level_full_d: 'Looks ahead at each action and predicts your hand', ai_style_default: 'Default', ai_style_default_d: 'Picks the best line for the board', ai_style_aggro: 'Aggressive', ai_style_aggro_d: 'Focuses on hitting your base', ai_style_control: 'Control', ai_style_control_d: 'Clears the board, keeps cards, plays the long game', lbHomeTitle: 'How do you want to practice?', lbSingleDesc: 'One game, start right away', lbBo3Desc: 'Best of three with sideboarding between games', lbBuildDesc: 'Build your own deck or import from SWUDB', dl_ground: 'Ground units', dl_space: 'Space units', dl_event: 'Events', dl_upgrade: 'Upgrades', dl_other: 'Other', dl_side: 'Sideboard', dvAspects: 'Aspects', dvDraw: 'Draw deck', dvP1: 'Select P1 (you)', dvP2: 'Select P2 (Yuna)', dvEdit: 'Edit', dvCopyEdit: 'Copy & edit',
     lobbyTitle: 'Start a practice game', yourDeck: 'Your deck', yunaDeck: "Yuna's deck", start: 'Start game', resume: 'Back to game', newGame: 'New game',
     needDecks: 'Build a deck in the deck builder first, or pick a built-in 🏆 tournament deck.', aiStatusOn: 'Yuna thinks with Claude ({0})', aiStatusOff: 'No API key yet, so Yuna uses the built-in strategy. Add a key in Settings.',
     tapTwice: 'Double-click a card to play / attack', setAutoSingle: 'When there is only one legal target', setAutoSingleOff: 'Always let me click (default)', setAutoSingleOn: 'Choose it automatically', distLeft: '{0} left', distHint: 'Click a highlighted unit or base to assign 1 point each', distReset: 'Reset', takeInitTitle: 'Take the initiative?', takeInitBody: 'Taking the initiative ends your actions this round (like passing). You go first next round.', takeInitYes: 'Take initiative', initToken: 'Initiative', initTokenTake: 'Click to claim', effectFrom: 'Effect', passBig: 'Pass',
@@ -1378,8 +1378,8 @@
   // 三種新風格用：第一行領袖、第二行基地＋日期名次（原本的樣子用 CSS 藏起來）
   function tileLabel(d) {
     const L = SWU.Deck.card(d.leader), B = SWU.Deck.card(d.base), en = SWU.lang === 'en';
-    const m = /(\d{2})-(\d{2})(?: *(冠軍|亞軍|四強|八強))?/.exec(d.meta ? d.name : '');
-    const place = m && m[3] ? (en ? { 冠軍: '1st', 亞軍: '2nd', 四強: 'Top 4', 八強: 'Top 8' }[m[3]] : m[3]) : '';
+    const m = /(\d{2})-(\d{2})(?: *(冠軍|亞軍|四強|八強|十六強))?/.exec(d.meta ? d.name : '');
+    const place = m && m[3] ? (en ? { 冠軍: '1st', 亞軍: '2nd', 四強: 'Top 4', 八強: 'Top 8', 十六強: 'Top 16' }[m[3]] : m[3]) : '';
     return h('span', { class: 'dtile-l' }, h('b', {}, d.meta && L ? SWU.cardName(L) : d.name), h('small', {}, [B && SWU.cardName(B), m && +m[1] + '/' + +m[2], place].filter(Boolean).join('・')));
   }
   function isOwnDeck(d) {
@@ -1436,6 +1436,24 @@
         h('div', { class: 'vslot-n' }, d ? d.name.replace(/^🏆 /, '') : id === 'random-meta' ? t('lbRandom') : t('lbPickHint'))
       );
     };
+    // 比賽牌組分頁：一次 8 副，手機才不用滑很久才看到難度（柏偉 12/30）
+    const PER = 8, pages = Math.ceil(metas.length / PER);
+    const page = Math.max(0, Math.min(S.lobby.page || 0, pages - 1));
+    const goPage = (n) => {
+      S.lobby.page = n;
+      render();
+      const b = document.querySelector('.pager .on');
+      if (b) b.focus({ preventScroll: true });
+    };
+    const pager = pages > 1
+      ? h(
+          'div',
+          { class: 'pager', role: 'group', 'aria-label': t('lbPages') },
+          h('button', { disabled: page === 0, 'aria-label': t('lbPrev'), onclick: () => goPage(page - 1) }, '‹'),
+          ...Array.from({ length: pages }, (_, i) => h('button', { class: i === page ? 'on' : '', 'aria-current': i === page ? 'page' : null, onclick: () => goPage(i) }, String(i + 1))),
+          h('button', { disabled: page === pages - 1, 'aria-label': t('lbNext'), onclick: () => goPage(page + 1) }, '›')
+        )
+      : null;
     const optBtns = (key, list) =>
       h(
         'div',
@@ -1470,7 +1488,8 @@
           !S.decks.length ? h('p', { class: 'muted small' }, t('noOwnDecks')) : null,
           h('div', { class: 'dgrid' }, addTile, ...own.map(tile)),
           h('h3', {}, t('lbMeta', metas.length)),
-          h('div', { class: 'dgrid' }, randTile, ...metas.map(tile))
+          h('div', { class: 'dgrid' }, randTile, ...metas.slice(page * PER, page * PER + PER).map(tile)),
+          pager
         ),
         h(
           'div',
@@ -2964,10 +2983,42 @@
     const last = (pool.length ? pool : pr).slice(-1)[0];
     return last ? pr.find((x) => x.set === last.set) : null;
   }
+  // 復刻卡：每個出過的系列都列一次（柏偉 12/30「復刻的在 IC27 類別也應該要有」）。
+  // 勾「只看 Premier」時不列已經輪替掉的系列；其他排序（費用、名稱…）每張卡只列一次。
+  let LEGAL_SETS = null;
+  function legalSets() {
+    if (!LEGAL_SETS) {
+      LEGAL_SETS = new Set();
+      for (const c of SWU.DB.list) {
+        if (c.pl !== 'Yes' || /Token/.test(c.t)) continue;
+        const s = new Set(printings(c).map((x) => x.set));
+        if (s.size === 1) LEGAL_SETS.add([...s][0]);
+      }
+    }
+    return LEGAL_SETS;
+  }
+  function shownPrintings(c, f) {
+    const one = printingOf(c, f.sets);
+    if (f.sort !== 'number') return [one];
+    const seen = new Set();
+    const out = printings(c).filter((x) => {
+      if (seen.has(x.set) || (f.sets.length ? !f.sets.includes(x.set) : f.legal && !legalSets().has(x.set))) return false;
+      return seen.add(x.set);
+    });
+    return out.length ? out : [one];
+  }
+  // 用那個系列自己的卡圖（卡片資料預設只有一張圖）
+  const PR_FACE = new Map();
+  function cardOfPrinting(c, pr) {
+    const num = pr && String(pr.n).padStart(3, '0');
+    if (!pr || !c.img || c.img.includes('/' + pr.set + '/') || !/cdn\.swu-db\.com\/images\/cards\//.test(c.img)) return c;
+    const k = c.key + '|' + pr.set;
+    if (!PR_FACE.has(k)) PR_FACE.set(k, { ...c, img: `https://cdn.swu-db.com/images/cards/${pr.set}/${num}.png` });
+    return PR_FACE.get(k);
+  }
   const setNo = (x) => x.set + ' ' + String(x.n).padStart(3, '0');
-  function setNoLine(c, sets) {
+  function setNoLine(c, pr) {
     const all = printings(c);
-    const pr = printingOf(c, sets);
     if (!pr) return null;
     const zh = SWU.lang === 'zh';
     const reprint = pr.set !== all[0].set;
@@ -2980,8 +3031,7 @@
     if (!a.length) return 99;
     return a.map((x) => SWU.ASPECTS.indexOf(x)).sort((x, y) => x - y).reduce((s, v) => s * 7 + v + 1, 0);
   };
-  function sortKey(c, f) {
-    const pr = printingOf(c, f.sets);
+  function sortKey(c, f, pr) {
     const num = pr ? SET_ORDER.indexOf(pr.set) * 1000 + pr.n : 99999;
     switch (f.sort) {
       case 'cost': return [c.c == null ? 99 : c.c, num];
@@ -2994,12 +3044,12 @@
       default: return [num];
     }
   }
-  function groupOf(c, f) {
+  function groupOf(c, f, pr) {
     switch (f.sort) {
       case 'cost': return c.c == null ? '—' : t('cost') + ' ' + c.c;
       case 'aspect': return (c.a || []).length ? (c.a || []).map((x) => t('asp_' + x)).join(' + ') : t('noAspect');
       case 'type': return t('type_' + c.t) !== 'type_' + c.t ? t('type_' + c.t) : c.t;
-      case 'number': { const pr = printingOf(c, f.sets); return pr ? pr.set + ' · ' + (SWU.lang === 'zh' ? SET_ZH[pr.set] || '' : '') : '—'; }
+      case 'number': return pr ? pr.set + ' · ' + (SWU.lang === 'zh' ? SET_ZH[pr.set] || '' : '') : '—';
       case 'power': return c.p == null ? '—' : (SWU.lang === 'zh' ? '戰力 ' : 'Power ') + c.p;
       case 'hp': return c.h == null ? '—' : (SWU.lang === 'zh' ? '生命 ' : 'HP ') + c.h;
       default: return null;
@@ -3044,18 +3094,19 @@
       if (q && !(c.key.toLowerCase().includes(q) || (c.tx || '').toLowerCase().includes(q) || (c.tr || []).join(' ').toLowerCase().includes(q) || SWU.zhName(c).includes(q) || SWU.zhSub(c).includes(q) || (c.tr || []).some((x) => SWU.trName(x, 'zh').includes(q)) || (SWU.ZH[c.key] && (SWU.ZH[c.key].tx || '').includes(q)))) return false;
       return true;
     });
-    const keys = new Map(list.map((c) => [c, sortKey(c, f)]));
-    list.sort((x, y) => {
-      const a = keys.get(x), b = keys.get(y);
+    const rows = [];
+    for (const c of list) for (const pr of shownPrintings(c, f)) rows.push({ c, pr, k: sortKey(c, f, pr) });
+    rows.sort((x, y) => {
+      const a = x.k, b = y.k;
       for (let i = 0; i < Math.max(a.length, b.length); i++) {
         if (a[i] === b[i]) continue;
         if (a[i] == null) return -1;
         if (b[i] == null) return 1;
         return (a[i] < b[i] ? -1 : 1) * (i === 0 ? f.dir : 1);
       }
-      return x.key < y.key ? -1 : 1;
+      return x.c.key < y.c.key ? -1 : 1;
     });
-    return list;
+    return rows;
   }
   function addCard(c, zone = 'main') {
     const d = S.edit;
@@ -3101,7 +3152,7 @@
       root.children[0].replaceWith(deckListPanel());
       root.children[2].replaceWith(deckPanel());
       for (const el of root.querySelectorAll('.rcard[data-anchor]')) {
-        const k = el.getAttribute('data-anchor').slice(2);
+        const k = el.getAttribute('data-key');
         const n = (S.edit.main[k] || 0) + (S.edit.side[k] || 0);
         const isSet = S.edit.leader === k || S.edit.base === k;
         el.classList.toggle('indeck', !!(n || isSet));
@@ -3252,9 +3303,10 @@
     // 依排序分組，組名當標題列
     const items = [];
     let lastG;
-    for (const c of page) {
+    for (const { c, pr } of page) {
+      const face = cardOfPrinting(c, pr), anchor = 'r|' + c.key + (pr ? '|@' + pr.set : '');
       if (f.group) {
-        const g = groupOf(c, f);
+        const g = groupOf(c, f, pr);
         if (g != null && g !== lastG) {
           items.push(h('div', { class: 'rgroup' }, g));
           lastG = g;
@@ -3267,9 +3319,10 @@
           'div',
           {
             class: 'rcard' + (n || isSet ? ' indeck' : ''),
-            'data-anchor': 'r|' + c.key,
-            onpointerdown: () => (S.anchor = 'r|' + c.key),
-            onmouseenter: () => !isTouch() && setPreviewBuilder(c),
+            'data-anchor': anchor,
+            'data-key': c.key,
+            onpointerdown: () => (S.anchor = anchor),
+            onmouseenter: () => !isTouch() && setPreviewBuilder(face),
             onclick: () => addCard(c, f.addZone || 'main'),
             oncontextmenu: (e) => {
               e.preventDefault();
@@ -3277,10 +3330,10 @@
               removeCard(c.key, f.addZone || 'main');
             },
           },
-          cardFace(c, 'card'),
+          cardFace(face, 'card'),
           countBadge(n, isSet),
           h('small', {}, SWU.cardName(c), c.s ? ' – ' + SWU.cardSub(c) : ''),
-          setNoLine(c, f.sets)
+          setNoLine(c, pr)
         )
       );
     }
@@ -3342,7 +3395,7 @@
           },
           t('clearFilters')
         ),
-        h('span', { class: 'muted small' }, t('showing', page.length, list.length) + ' · ' + t('addHint'))
+        h('span', { class: 'muted small' }, t('showing', new Set(page.map((x) => x.c)).size, new Set(list.map((x) => x.c)).size) + ' · ' + t('addHint'))
       ),
       h(
         'div',
